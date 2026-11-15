@@ -178,7 +178,23 @@ impl Ctx {
         self.caps.invoke(capability, args, &cx).await
     }
 
-    /// Every capability currently provided, for the agent's tool list.
+    /// Calls on behalf of something this plugin runs: the callee sees the caller
+    /// `<this instance's id>:<sub>` (the agent's model runs are `agent:<kind>:<run>`).
+    pub async fn invoke_as(
+        &self,
+        capability: &str,
+        args: Value,
+        sub: &str,
+        corr: Option<&str>,
+    ) -> Result<Value> {
+        let cx = CallCx {
+            caller: format!("{}:{sub}", self.id),
+            corr: corr.map(str::to_string),
+        };
+        self.caps.invoke(capability, args, &cx).await
+    }
+
+    /// `(owner, spec)` of every capability currently provided, for the agent's tool list.
     pub fn capabilities(&self) -> Vec<(String, crate::capability::CapSpec)> {
         self.caps.list()
     }

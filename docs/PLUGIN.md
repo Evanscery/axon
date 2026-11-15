@@ -15,16 +15,16 @@ writing anything.
    registry under its own name (the kernel refuses to start it).
 4. No test calls a real model, mail server or any network service. Use the fakes in
    `crates/testkit` (FakeJudge, FakeAgent, FakeModel) or a scripted local server.
-5. Builds on the dev box: `CARGO_BUILD_JOBS=1 nice -n 19 ionice -c3 cargo test -p <crate>`,
+5. Builds on the dev box: `tools/cargo-nice test -p <crate>` (low priority, one job),
    one cargo command at a time.
-6. Must build for Windows and Android (aarch64-linux-android): TLS is rustls with the
-   `ring` provider, never OpenSSL / native-tls; no code that needs a shell or a
+6. Must build for Windows and Android (aarch64-linux-android): TLS is rustls, never
+   OpenSSL / native-tls; no code that needs a shell or a
    subprocess.
 7. Secrets (passwords, API keys) are never config values. Mark the field in the config
    schema `"x-secret" = true` and read it with `ctx.secret("<field>")`.
 8. Text shown to the user or to the model comes from Fluent files:
-   `locales/{en,zh-CN,ja}/<plugin>.ftl`, added at start with
-   `ctx.i18n.add(locale, include_str!(…))`, read with `ctx.i18n.t(key, &[])`.
+   `locales/{en,zh-CN,ja}/<plugin>.ftl`, added at start with `ctx.i18n.load(…)`,
+   read with `ctx.i18n.t(key, &[])`.
    All three languages are written, natively, not translated word for word.
 
 ## Layout
@@ -69,6 +69,8 @@ Ctx (Clone):
   ctx.has("judge.decide")
   ctx.invoke("agent.run", json).await?            // -> Value
   ctx.invoke_following(cap, corr, json).await?    // same, tagged with a correlation id
+  ctx.invoke_as(cap, json, sub, corr).await?      // callee sees caller "<ctx.id>:<sub>"
+  ctx.i18n.load("<plugin>", &[("en", include_str!(…)), ("zh-CN", …), ("ja", …)])?
 
 FnCapability::new(NAME, "Description the model reads.", move |args: ArgType, cx: CallCx| {
     let inner = inner.clone();

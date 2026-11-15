@@ -37,7 +37,7 @@ note = "context builder with a token budget per model role; fixed layer order fo
 
 [[plugin]]
 name = "agent"
-status = "planned"
+status = "implemented"
 note = "agent loop (rig-core, else thin loop on the gateway); sessions; runs for chat, wake, schedule, reflect"
 
 [[plugin]]
@@ -160,25 +160,25 @@ note = "Spent"
 [[topic]]
 id = "agent.run.started"
 owner = "agent"
-status = "planned"
+status = "implemented"
 note = "RunStarted"
 
 [[topic]]
 id = "agent.run.delta"
 owner = "agent"
-status = "planned"
+status = "implemented"
 note = "RunDelta, corr = run"
 
 [[topic]]
 id = "agent.run.step"
 owner = "agent"
-status = "planned"
+status = "implemented"
 note = "RunStep, corr = run"
 
 [[topic]]
 id = "agent.run.finished"
 owner = "agent"
-status = "planned"
+status = "implemented"
 note = "RunResult"
 
 [[topic]]
@@ -259,19 +259,19 @@ note = "JudgeRequest -> JudgeResponse"
 [[capability]]
 id = "agent.run"
 owner = "agent"
-status = "planned"
+status = "implemented"
 note = "RunRequest -> RunResult"
 
 [[capability]]
 id = "agent.sessions"
 owner = "agent"
-status = "planned"
+status = "implemented"
 note = "SessionQuery -> Vec<SessionInfo>"
 
 [[capability]]
 id = "agent.transcript"
 owner = "agent"
-status = "planned"
+status = "implemented"
 note = "{session} -> Vec<Message>"
 
 [[capability]]
@@ -361,13 +361,13 @@ note = "-> Vec<Task>; model tool"
 [[capability]]
 id = "agent.digest"
 owner = "agent"
-status = "planned"
+status = "implemented"
 note = "SectionArgs -> Section; prompt section"
 
 [[capability]]
 id = "agent.recall"
 owner = "agent"
-status = "planned"
+status = "implemented"
 note = "Recall -> Vec<Snippet>; model tool; FTS over every session"
 
 [[capability]]

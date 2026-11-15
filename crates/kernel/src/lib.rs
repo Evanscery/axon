@@ -38,4 +38,5 @@ pub use secrets::{FileSecrets, MemorySecrets, SecretStore};
 pub use store::Store;
 
 pub use async_trait::async_trait;
+pub use fluent_bundle::FluentValue;
 pub use serde_json::{json, Value};

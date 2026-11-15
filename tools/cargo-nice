@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# cargo at low priority, one job: the dev box is small and shared.
+#   tools/cargo-nice test -p axon-wake
+exec env CARGO_BUILD_JOBS=1 nice -n 19 ionice -c3 cargo "$@"
