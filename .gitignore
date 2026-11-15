@@ -7,3 +7,6 @@ keystore.properties
 data/costs.local.md
 .env
 *.gguf
+data/dev/
+node_modules/
+dist/

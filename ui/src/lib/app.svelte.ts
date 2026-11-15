@@ -1,0 +1,84 @@
+import { rpc } from "./host";
+import { setLocale } from "./i18n.svelte";
+
+export interface PluginState {
+  id: string;
+  name: string;
+  state: "started" | "disabled" | "refused" | "failed";
+  why?: string;
+  detail?: string;
+  error?: string;
+  missing: string[];
+  egress: string | null;
+  config: any;
+  origin: Record<string, string>;
+  schema: any;
+  secrets: string[];
+}
+
+export interface HostState {
+  locale: string;
+  locales: string[];
+  privacy: "cloud" | "self-hosted" | "on-device";
+  ready: boolean;
+  plugins: PluginState[];
+}
+
+export type Tab = "briefs" | "chat" | "tasks" | "settings";
+
+export const app = $state({
+  host: null as HostState | null,
+  tab: "briefs" as Tab,
+  /** What went wrong last, shown until dismissed. */
+  error: "",
+  advanced: localStorage.getItem("axon.advanced") === "1",
+});
+
+function take(state: HostState) {
+  app.host = state;
+  setLocale(state.locale);
+}
+
+export const plugin = (id: string) => app.host?.plugins.find((p) => p.id === id);
+
+export async function refresh() {
+  take(await rpc<HostState>("state"));
+}
+
+export interface Change {
+  id: string;
+  path?: string[];
+  value?: unknown;
+  disabled?: boolean | null;
+}
+
+export interface SecretChange {
+  id: string;
+  field: string;
+  value: string;
+}
+
+/** Changes settings; the plugins restart with them. */
+export async function apply(changes: Change[], secrets: SecretChange[] = []) {
+  take(await rpc<HostState>("apply", { changes, secrets }));
+}
+
+export async function setup(params: Record<string, unknown>) {
+  take(await rpc<HostState>("setup", params));
+}
+
+/** Runs something the user asked for and shows the reason if it fails. */
+export async function attempt<T>(work: () => Promise<T>): Promise<T | undefined> {
+  try {
+    app.error = "";
+    return await work();
+  } catch (e: any) {
+    app.error = e?.message ?? String(e);
+    return undefined;
+  }
+}
+
+export function setAdvanced(on: boolean) {
+  app.advanced = on;
+  localStorage.setItem("axon.advanced", on ? "1" : "0");
+}

@@ -1,0 +1,73 @@
+# The default layer: what Axon is before anyone has set anything. The setup wizard writes
+# the preset layer on top, the assistant its evolved layer, the user the last word.
+#
+# No secret is ever in a layer. Keys live in the secret store under <entry id>/<field>.
+
+[[entry]]
+id = "kernel"
+name = "kernel"
+[entry.config]
+privacy = "cloud"
+
+[[entry]]
+id = "models"
+name = "models"
+
+[entry.config.providers.deepseek]
+protocol = "openai"
+base_url = "https://api.deepseek.com"
+
+[entry.config.providers.anthropic]
+protocol = "anthropic"
+
+[entry.config.providers.gemini]
+protocol = "gemini"
+
+[entry.config.providers.openai]
+protocol = "openai"
+base_url = "https://api.openai.com/v1"
+
+[entry.config.providers.openrouter]
+protocol = "openai"
+base_url = "https://openrouter.ai/api/v1"
+
+# A server the user runs: Ollama, llama-server, LM Studio, vLLM. Allowed in the
+# self-hosted privacy mode.
+[entry.config.providers.own]
+protocol = "openai"
+base_url = "http://127.0.0.1:11434/v1"
+location = "self-hosted"
+
+[[entry]]
+id = "judge"
+name = "judge"
+[entry.config]
+backend = "model"
+
+[[entry]]
+id = "context"
+name = "context"
+
+[[entry]]
+id = "memory"
+name = "memory"
+
+[[entry]]
+id = "notify"
+name = "notify"
+
+[[entry]]
+id = "agent"
+name = "agent"
+
+[[entry]]
+id = "scheduler"
+name = "scheduler"
+
+[[entry]]
+id = "wake"
+name = "wake"
+
+[[entry]]
+id = "mail"
+name = "mail-imap"
