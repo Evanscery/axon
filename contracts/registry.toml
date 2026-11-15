@@ -62,8 +62,8 @@ note = "proactive wake-up: rules prefilter -> judge on wake conditions -> attent
 
 [[plugin]]
 name = "notify"
-status = "planned"
-note = "local notifications (tauri-plugin-notification; Android channels per level); only LLM-written results"
+status = "implemented"
+note = "what the assistant tells the user: only a model run may write it; kept with the user's feedback; put on screen by the shell (system notifications) listening to notify.sent"
 
 [[plugin]]
 name = "notify-telegram"
@@ -75,13 +75,13 @@ status = "reserved"
 
 [[plugin]]
 name = "scheduler"
-status = "planned"
-note = "cron + one-shot timers; platform wake-ups (Android AlarmManager / WorkManager, Windows catch-up)"
+status = "implemented"
+note = "cron + one-shot + interval tasks in the user's time zone -> a schedule run of the model, or a direct call set up by the user; missed tasks fire once, marked late. Waking the device at the due time is the shell's job"
 
 [[plugin]]
 name = "memory"
-status = "planned"
-note = "bounded user profile + experience notes (prompt snapshot); every session in FTS5; recall"
+status = "implemented"
+note = "bounded user profile + experience notes, always in the prompt; the searchable history is agent.recall"
 
 [[plugin]]
 name = "skills"
@@ -190,19 +190,19 @@ note = "Decision; again when its run ends"
 [[topic]]
 id = "notify.sent"
 owner = "notify"
-status = "planned"
+status = "implemented"
 note = "Notification"
 
 [[topic]]
 id = "feedback.given"
 owner = "notify"
-status = "planned"
+status = "implemented"
 note = "Feedback"
 
 [[topic]]
 id = "schedule.fired"
 owner = "scheduler"
-status = "planned"
+status = "implemented"
 note = "Fired"
 
 [[topic]]
@@ -226,7 +226,7 @@ note = "AccountState"
 [[topic]]
 id = "memory.changed"
 owner = "memory"
-status = "planned"
+status = "implemented"
 note = "Changed"
 
 # ── Capabilities ─────────────────────────────────────────────────────────────────────
@@ -325,37 +325,37 @@ note = "run the pending batch now"
 [[capability]]
 id = "notify.send"
 owner = "notify"
-status = "planned"
+status = "implemented"
 note = "Send -> Sent; model tool; only a model run may call it"
 
 [[capability]]
 id = "notify.list"
 owner = "notify"
-status = "planned"
+status = "implemented"
 note = "ListQuery -> Vec<Notification>"
 
 [[capability]]
 id = "notify.feedback"
 owner = "notify"
-status = "planned"
+status = "implemented"
 note = "Feedback -> {}; called by the UI"
 
 [[capability]]
 id = "schedule.add"
 owner = "scheduler"
-status = "planned"
-note = "Task -> Task; model tool"
+status = "implemented"
+note = "Task -> Task; model tool; a model may only add prompt tasks"
 
 [[capability]]
 id = "schedule.remove"
 owner = "scheduler"
-status = "planned"
+status = "implemented"
 note = "{id} -> {removed}; model tool"
 
 [[capability]]
 id = "schedule.list"
 owner = "scheduler"
-status = "planned"
+status = "implemented"
 note = "-> Vec<Task>; model tool"
 
 [[capability]]
@@ -391,19 +391,19 @@ note = "ReadArgs -> Chunk; model tool"
 [[capability]]
 id = "memory.snapshot"
 owner = "memory"
-status = "planned"
+status = "implemented"
 note = "SectionArgs -> Section; prompt section"
 
 [[capability]]
 id = "memory.remember"
 owner = "memory"
-status = "planned"
+status = "implemented"
 note = "Remember -> State; model tool"
 
 [[capability]]
 id = "memory.state"
 owner = "memory"
-status = "planned"
+status = "implemented"
 note = "-> State"
 
 [[capability]]

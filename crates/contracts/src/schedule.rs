@@ -18,8 +18,10 @@ pub const TOPIC_FIRED: &str = "schedule.fired";
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum When {
-    /// Once, at this time (milliseconds since the Unix epoch).
-    At(i64),
+    /// Once, at this date and time in the user's time zone: `2026-11-18T09:00`.
+    At(String),
+    /// Once, this many minutes from now.
+    In(u32),
     /// Repeating, as a cron expression in the user's time zone: `0 8 * * 1-5`.
     Cron(String),
     /// Repeating, every this many minutes.
