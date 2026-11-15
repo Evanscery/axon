@@ -100,3 +100,36 @@ impl SecretStore for FileSecrets {
         Ok(self.load()?.into_keys().collect())
     }
 }
+
+/// Marks where a secret belongs in a config struct. It holds nothing: the settings page
+/// sees `"x-secret": true` in the schema, stores what the user types under
+/// `<entry id>/<path of this field>` in the secret store, and the config layer never
+/// contains the value.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Secret;
+
+impl serde::Serialize for Secret {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
+        s.serialize_none()
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for Secret {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+        // Whatever a layer says here is dropped, so a secret pasted into a config file
+        // by mistake at least never reaches a plugin or a dump.
+        serde::de::IgnoredAny::deserialize(d).map(|_| Secret)
+    }
+}
+
+impl schemars::JsonSchema for Secret {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "Secret".into()
+    }
+    fn inline_schema() -> bool {
+        true
+    }
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({ "type": "string", "x-secret": true })
+    }
+}

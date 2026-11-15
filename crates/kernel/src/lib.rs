@@ -34,7 +34,7 @@ pub use kernel::{Kernel, KernelBuilder, LoadReport, LoadStatus};
 pub use plugin::{Ctx, Egress, Manifest, Plugin, Runtime};
 pub use privacy::PrivacyMode;
 pub use registry::Registry;
-pub use secrets::{FileSecrets, MemorySecrets, SecretStore};
+pub use secrets::{FileSecrets, MemorySecrets, Secret, SecretStore};
 pub use store::Store;
 
 pub use async_trait::async_trait;
