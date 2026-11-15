@@ -10,8 +10,8 @@
 id = "deepseek"
 label = "DeepSeek"
 keys = "https://platform.deepseek.com/api_keys"
-main = "deepseek-chat"
-light = "deepseek-chat"
+main = "deepseek-flash"
+light = "deepseek-flash"
 judge = "model"
 
 [[provider]]

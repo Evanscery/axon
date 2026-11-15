@@ -1,0 +1,13 @@
+[package]
+name = "axon-accept"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Acceptance against a real model service, inside a token budget. The only place in this repository that spends money"
+
+[dependencies]
+axon-kernel.workspace = true
+axon-host = { path = "../host" }
+serde_json.workspace = true
+tokio.workspace = true
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
