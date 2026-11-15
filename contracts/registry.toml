@@ -42,7 +42,7 @@ note = "agent loop (rig-core, else thin loop on the gateway); sessions; runs for
 
 [[plugin]]
 name = "mail-imap"
-status = "planned"
+status = "implemented"
 note = "IMAP IDLE + SMTP (async-imap, lettre, mail-parser); one entry, accounts listed in its config"
 
 [[plugin]]
@@ -208,7 +208,7 @@ note = "Fired"
 [[topic]]
 id = "mail.received"
 owner = "mail-imap"
-status = "planned"
+status = "implemented"
 note = "Item"
 
 [[topic]]
@@ -220,7 +220,7 @@ note = "Item (the call's transcript)"
 [[topic]]
 id = "mail.state"
 owner = "mail-imap"
-status = "planned"
+status = "implemented"
 note = "AccountState"
 
 [[topic]]
@@ -409,43 +409,43 @@ note = "-> State"
 [[capability]]
 id = "mail.accounts"
 owner = "mail-imap"
-status = "planned"
+status = "implemented"
 note = "-> Vec<AccountState>"
 
 [[capability]]
 id = "mail.search"
 owner = "mail-imap"
-status = "planned"
+status = "implemented"
 note = "Search -> Vec<Summary>; model tool"
 
 [[capability]]
 id = "mail.read"
 owner = "mail-imap"
-status = "planned"
+status = "implemented"
 note = "Get -> Mail; model tool"
 
 [[capability]]
 id = "mail.draft"
 owner = "mail-imap"
-status = "planned"
+status = "implemented"
 note = "DraftArgs -> Draft; model tool; nothing is sent"
 
 [[capability]]
 id = "mail.drafts"
 owner = "mail-imap"
-status = "planned"
+status = "implemented"
 note = "-> Vec<Draft>"
 
 [[capability]]
 id = "mail.send"
 owner = "mail-imap"
-status = "planned"
+status = "implemented"
 note = "SendArgs -> Sent; the user's confirmation, not a model tool by default"
 
 [[capability]]
 id = "mail.discard"
 owner = "mail-imap"
-status = "planned"
+status = "implemented"
 note = "SendArgs -> {discarded}"
 
 [[capability]]
