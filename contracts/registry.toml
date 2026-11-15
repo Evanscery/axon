@@ -57,7 +57,7 @@ note = "Microsoft Graph connector (Outlook)"
 
 [[plugin]]
 name = "wake"
-status = "planned"
+status = "implemented"
 note = "proactive wake-up: rules prefilter -> judge on wake conditions -> attention-level thresholds -> immediate LLM run / batch / store only. Nothing reaches the user without an LLM run."
 
 [[plugin]]
@@ -145,5 +145,203 @@ id = "kernel.stopped"
 owner = "kernel"
 status = "implemented"
 
+[[topic]]
+id = "models.delta"
+owner = "models"
+status = "planned"
+note = "Delta, corr = request"
+
+[[topic]]
+id = "models.spent"
+owner = "models"
+status = "planned"
+note = "Spent"
+
+[[topic]]
+id = "agent.run.started"
+owner = "agent"
+status = "planned"
+note = "RunStarted"
+
+[[topic]]
+id = "agent.run.delta"
+owner = "agent"
+status = "planned"
+note = "RunDelta, corr = run"
+
+[[topic]]
+id = "agent.run.step"
+owner = "agent"
+status = "planned"
+note = "RunStep, corr = run"
+
+[[topic]]
+id = "agent.run.finished"
+owner = "agent"
+status = "planned"
+note = "RunResult"
+
+[[topic]]
+id = "wake.decided"
+owner = "wake"
+status = "implemented"
+note = "Decision; again when its run ends"
+
+[[topic]]
+id = "notify.sent"
+owner = "notify"
+status = "planned"
+note = "Notification"
+
+[[topic]]
+id = "feedback.given"
+owner = "notify"
+status = "planned"
+note = "Feedback"
+
+[[topic]]
+id = "schedule.fired"
+owner = "scheduler"
+status = "planned"
+note = "Fired"
+
+[[topic]]
+id = "mail.received"
+owner = "mail-imap"
+status = "planned"
+note = "Item"
+
+[[topic]]
+id = "call.ended"
+owner = "sip"
+status = "planned"
+note = "Item (the call's transcript)"
+
 # ── Capabilities ─────────────────────────────────────────────────────────────────────
-# Added by each module as it is specified; a module's rows land together with its contract.
+# Types are in crates/contracts, one module per domain.
+
+[[capability]]
+id = "models.chat"
+owner = "models"
+status = "planned"
+note = "ChatRequest -> ChatResponse"
+
+[[capability]]
+id = "models.roles"
+owner = "models"
+status = "planned"
+note = "-> Vec<RoleInfo>"
+
+[[capability]]
+id = "models.spend"
+owner = "models"
+status = "planned"
+note = "SpendQuery -> SpendReport"
+
+[[capability]]
+id = "judge.decide"
+owner = "judge"
+status = "planned"
+note = "JudgeRequest -> JudgeResponse"
+
+[[capability]]
+id = "agent.run"
+owner = "agent"
+status = "planned"
+note = "RunRequest -> RunResult"
+
+[[capability]]
+id = "agent.sessions"
+owner = "agent"
+status = "planned"
+note = "SessionQuery -> Vec<SessionInfo>"
+
+[[capability]]
+id = "agent.transcript"
+owner = "agent"
+status = "planned"
+note = "{session} -> Vec<Message>"
+
+[[capability]]
+id = "wake.consider"
+owner = "wake"
+status = "implemented"
+note = "Item -> Decision"
+
+[[capability]]
+id = "wake.watch"
+owner = "wake"
+status = "implemented"
+note = "WatchArgs -> Watch; model tool"
+
+[[capability]]
+id = "wake.unwatch"
+owner = "wake"
+status = "implemented"
+note = "{id} -> {removed}; model tool"
+
+[[capability]]
+id = "wake.watches"
+owner = "wake"
+status = "implemented"
+note = "-> Vec<Watch>; model tool"
+
+[[capability]]
+id = "wake.level"
+owner = "wake"
+status = "implemented"
+note = "-> LevelState"
+
+[[capability]]
+id = "wake.set_level"
+owner = "wake"
+status = "implemented"
+note = "SetLevel -> LevelState; model tool"
+
+[[capability]]
+id = "wake.log"
+owner = "wake"
+status = "implemented"
+note = "LogQuery -> Vec<Decision>"
+
+[[capability]]
+id = "wake.flush"
+owner = "wake"
+status = "implemented"
+note = "run the pending batch now"
+
+[[capability]]
+id = "notify.send"
+owner = "notify"
+status = "planned"
+note = "Send -> Sent; model tool; only a model run may call it"
+
+[[capability]]
+id = "notify.list"
+owner = "notify"
+status = "planned"
+note = "ListQuery -> Vec<Notification>"
+
+[[capability]]
+id = "notify.feedback"
+owner = "notify"
+status = "planned"
+note = "Feedback -> {}; called by the UI"
+
+[[capability]]
+id = "schedule.add"
+owner = "scheduler"
+status = "planned"
+note = "Task -> Task; model tool"
+
+[[capability]]
+id = "schedule.remove"
+owner = "scheduler"
+status = "planned"
+note = "{id} -> {removed}; model tool"
+
+[[capability]]
+id = "schedule.list"
+owner = "scheduler"
+status = "planned"
+note = "-> Vec<Task>; model tool"

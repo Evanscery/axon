@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/kernel", "crates/devserver"]
+members = ["crates/kernel", "crates/contracts", "crates/testkit", "crates/devserver", "plugins/*"]
 resolver = "2"
 
 [workspace.package]
@@ -9,6 +9,8 @@ publish = false
 
 [workspace.dependencies]
 axon-kernel = { path = "crates/kernel" }
+axon-contracts = { path = "crates/contracts" }
+axon-testkit = { path = "crates/testkit" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
