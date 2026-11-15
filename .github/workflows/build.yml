@@ -4,6 +4,12 @@ name: build
 # Run by hand, or by pushing a tag like v0.1.0.
 on:
   workflow_dispatch:
+    inputs:
+      target:
+        description: Which app to build
+        type: choice
+        options: [all, windows, android]
+        default: all
   push:
     tags: ["v*"]
 
@@ -13,6 +19,7 @@ concurrency:
 
 jobs:
   windows:
+    if: github.event_name != 'workflow_dispatch' || inputs.target != 'android'
     runs-on: windows-latest
     timeout-minutes: 60
     env:
@@ -38,6 +45,7 @@ jobs:
           if-no-files-found: error
 
   android:
+    if: github.event_name != 'workflow_dispatch' || inputs.target != 'windows'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
