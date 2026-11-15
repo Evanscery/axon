@@ -12,7 +12,7 @@
 
 [[plugin]]
 name = "models"
-status = "planned"
+status = "implemented"
 note = "model gateway: [providers.*] + [models.<role>] (vocabulary of hotaru-call config.toml); protocols openai-compatible, anthropic, gemini; fallback per role; token ledger"
 
 [[plugin]]
@@ -32,7 +32,7 @@ note = "decision contract, same shape as Jev System One: questions + criteria ->
 
 [[plugin]]
 name = "context"
-status = "planned"
+status = "implemented"
 note = "context builder with a token budget per model role; fixed layer order for cache hits; slimming; spill of long tool results; compaction"
 
 [[plugin]]
@@ -148,13 +148,13 @@ status = "implemented"
 [[topic]]
 id = "models.delta"
 owner = "models"
-status = "planned"
+status = "implemented"
 note = "Delta, corr = request"
 
 [[topic]]
 id = "models.spent"
 owner = "models"
-status = "planned"
+status = "implemented"
 note = "Spent"
 
 [[topic]]
@@ -235,19 +235,19 @@ note = "Changed"
 [[capability]]
 id = "models.chat"
 owner = "models"
-status = "planned"
+status = "implemented"
 note = "ChatRequest -> ChatResponse"
 
 [[capability]]
 id = "models.roles"
 owner = "models"
-status = "planned"
+status = "implemented"
 note = "-> Vec<RoleInfo>"
 
 [[capability]]
 id = "models.spend"
 owner = "models"
-status = "planned"
+status = "implemented"
 note = "SpendQuery -> SpendReport"
 
 [[capability]]
@@ -373,19 +373,19 @@ note = "Recall -> Vec<Snippet>; model tool; FTS over every session"
 [[capability]]
 id = "context.build"
 owner = "context"
-status = "planned"
+status = "implemented"
 note = "BuildRequest -> Built"
 
 [[capability]]
 id = "context.spill"
 owner = "context"
-status = "planned"
+status = "implemented"
 note = "Spill -> Spilled"
 
 [[capability]]
 id = "context.read"
 owner = "context"
-status = "planned"
+status = "implemented"
 note = "ReadArgs -> Chunk; model tool"
 
 [[capability]]

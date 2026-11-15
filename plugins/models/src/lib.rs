@@ -1,0 +1,340 @@
+//! Model gateway. Callers name a role; config says which provider and model serve it and
+//! what to fall back to. Every call is recorded in a ledger.
+//!
+//! Provider protocols (OpenAI-compatible, Anthropic, Gemini) are rig-core's. This plugin
+//! adds what is Axon's own: roles, the privacy gate per provider, retries, fallback and
+//! the ledger.
+
+mod config;
+mod db;
+mod wire;
+
+pub use config::{Location, ModelsConfig, Price, Protocol, Provider, RoleModel, Target};
+
+use axon_contracts::models::{
+    self, ChatRequest, ChatResponse, Delta, RoleInfo, Spent, SpendQuery,
+};
+use axon_kernel::capability::{CallCx, FnCapability};
+use axon_kernel::envelope::now_ms;
+use axon_kernel::{async_trait, Ctx, Egress, Error, Manifest, Plugin, Result, Value};
+use futures::StreamExt;
+use rig_core::completion::{CompletionRequest, CompletionResponse};
+use rig_core::error::ProviderError;
+use rig_core::http_client::{DynHttpClient, Exchange, HeaderMap, HttpMiddleware};
+use rig_core::operation::Completion;
+use rig_core::providers::anthropic::AnthropicConfig;
+use rig_core::providers::gemini::GeminiConfig;
+use rig_core::providers::openai::OpenAIConfig;
+use rig_core::streaming::{Item, StreamEvent};
+use rig_core::wasm_compat::WasmBoxedFuture;
+use rig_core::DynModel;
+use schemars::JsonSchema;
+use serde::Deserialize;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+#[derive(Default)]
+pub struct Models {
+    http: Option<DynHttpClient>,
+}
+
+impl Models {
+    /// With a transport of the caller's instead of the network (tests).
+    pub fn with_http(http: DynHttpClient) -> Self {
+        Models { http: Some(http) }
+    }
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct NoArgs {}
+
+struct ExtraHeaders(HeaderMap);
+
+impl HttpMiddleware for ExtraHeaders {
+    fn before_request_headers<'a>(
+        &'a self,
+        _exchange: Exchange<'a>,
+        headers: &'a mut HeaderMap,
+    ) -> WasmBoxedFuture<'a, rig_core::http_client::Result<()>> {
+        Box::pin(async move {
+            for (k, v) in self.0.iter() {
+                headers.insert(k.clone(), v.clone());
+            }
+            Ok(())
+        })
+    }
+}
+
+#[async_trait]
+impl Plugin for Models {
+    fn manifest(&self) -> Manifest {
+        Manifest {
+            name: "models".into(),
+            version: env!("CARGO_PKG_VERSION").into(),
+            provides: [models::CHAT, models::ROLES, models::SPEND].map(String::from).to_vec(),
+            emits: [models::TOPIC_DELTA, models::TOPIC_SPENT].map(String::from).to_vec(),
+            egress: Egress::ThirdParty,
+            config_schema: serde_json::to_value(schemars::schema_for!(ModelsConfig))
+                .unwrap_or(Value::Null),
+            ..Default::default()
+        }
+    }
+
+    fn egress(&self, config: &Value) -> Egress {
+        match serde_json::from_value::<ModelsConfig>(config.clone()) {
+            Ok(cfg) => cfg.egress(),
+            Err(_) => Egress::ThirdParty,
+        }
+    }
+
+    async fn start(&self, ctx: Ctx) -> Result<()> {
+        let cfg: ModelsConfig = ctx.config_as()?;
+        db::migrate(&ctx.store)?;
+        let http = match &self.http {
+            Some(h) => h.clone(),
+            None => {
+                let client = rig_reqwest::reqwest::Client::builder()
+                    .timeout(Duration::from_secs(cfg.timeout_seconds.max(5)))
+                    .connect_timeout(Duration::from_secs(15))
+                    .build()
+                    .map_err(Error::plugin)?;
+                DynHttpClient::new(rig_reqwest::ReqwestClient::from(client))
+            }
+        };
+        let inner = Arc::new(Inner {
+            ctx: ctx.clone(),
+            cfg,
+            http,
+            built: Mutex::new(HashMap::new()),
+        });
+
+        let i = inner.clone();
+        ctx.provide(FnCapability::new(
+            models::CHAT,
+            "Ask the model that serves a role.",
+            move |req: ChatRequest, cx| {
+                let i = i.clone();
+                async move { Ok(serde_json::to_value(i.chat(req, &cx).await?)?) }
+            },
+        ))?;
+        let i = inner.clone();
+        ctx.provide(FnCapability::new(
+            models::ROLES,
+            "The model behind each role.",
+            move |_: NoArgs, _cx| {
+                let i = i.clone();
+                async move { Ok(serde_json::to_value(i.roles())?) }
+            },
+        ))?;
+        let i = inner.clone();
+        ctx.provide(FnCapability::new(
+            models::SPEND,
+            "Tokens and cost since a point in time (default: today).",
+            move |q: SpendQuery, _cx| {
+                let i = i.clone();
+                async move {
+                    let since = q.since.unwrap_or_else(start_of_today);
+                    Ok(serde_json::to_value(db::spend(&i.ctx.store, &q, since)?)?)
+                }
+            },
+        ))
+    }
+}
+
+fn start_of_today() -> i64 {
+    use chrono::{Local, TimeZone};
+    let midnight = Local::now().date_naive().and_hms_opt(0, 0, 0).unwrap_or_default();
+    Local
+        .from_local_datetime(&midnight)
+        .earliest()
+        .map(|t| t.timestamp_millis())
+        .unwrap_or_else(|| now_ms() - 24 * 60 * 60 * 1000)
+}
+
+struct Inner {
+    ctx: Ctx,
+    cfg: ModelsConfig,
+    http: DynHttpClient,
+    built: Mutex<HashMap<String, DynModel<Completion>>>,
+}
+
+enum Failure {
+    /// Worth trying the same model again.
+    Retry(String, Option<Duration>),
+    /// Try the next model.
+    Next(String),
+}
+
+impl Inner {
+    fn roles(&self) -> Vec<RoleInfo> {
+        self.cfg
+            .models
+            .iter()
+            .map(|(role, m)| RoleInfo {
+                role: role.clone(),
+                provider: m.provider.clone(),
+                model: m.model.clone(),
+                window: m.window,
+                tools: m.tools,
+                local: self
+                    .cfg
+                    .providers
+                    .get(&m.provider)
+                    .is_some_and(|p| p.location == Location::Device),
+            })
+            .collect()
+    }
+
+    fn model(&self, provider: &str, model: &str) -> Result<DynModel<Completion>> {
+        let key = format!("{provider}/{model}");
+        if let Some(m) = self.built.lock().unwrap().get(&key) {
+            return Ok(m.clone());
+        }
+        let p = self
+            .cfg
+            .providers
+            .get(provider)
+            .ok_or_else(|| Error::Config(format!("models: no provider named {provider}")))?;
+        // The kernel checked the config as a whole at start; this holds for each call.
+        if !self.ctx.privacy.allows(p.location.egress()) {
+            return Err(Error::Refused(format!(
+                "provider {provider} is not allowed in the current privacy mode"
+            )));
+        }
+        let api_key = self
+            .ctx
+            .secret(&format!("providers.{provider}.api_key"))?
+            .unwrap_or_default();
+        let http = if p.headers.is_empty() {
+            self.http.clone()
+        } else {
+            let headers: HashMap<String, String> = p.headers.clone().into_iter().collect();
+            let map = HeaderMap::try_from(&headers)
+                .map_err(|e| Error::Config(format!("models: headers of {provider}: {e}")))?;
+            self.http.clone().with_middleware(ExtraHeaders(map))
+        };
+        let base = p.base_url.trim();
+        let built = match p.protocol {
+            Protocol::Openai => {
+                if base.is_empty() {
+                    return Err(Error::Config(format!("models: provider {provider} has no base_url")));
+                }
+                OpenAIConfig::new(api_key).with_base_url(base).connect(http).chat(model).erase()
+            }
+            Protocol::Anthropic => {
+                let c = AnthropicConfig::new(api_key);
+                let c = if base.is_empty() { c } else { c.with_base_url(base) };
+                c.connect(http).completion(model).erase()
+            }
+            Protocol::Gemini => {
+                let c = GeminiConfig::new(api_key);
+                let c = if base.is_empty() { c } else { c.with_base_url(base) };
+                c.connect(http).completion(model).erase()
+            }
+        };
+        self.built.lock().unwrap().insert(key, built.clone());
+        Ok(built)
+    }
+
+    async fn chat(&self, req: ChatRequest, cx: &CallCx) -> Result<ChatResponse> {
+        let (role, rm) = self
+            .cfg
+            .role(&req.role)
+            .ok_or_else(|| Error::Config(format!("models: no model is configured for the role {}", req.role)))?;
+        let mut targets = vec![(rm.provider.as_str(), rm.model.as_str())];
+        targets.extend(rm.fallback.iter().map(|t| (t.provider.as_str(), t.model.as_str())));
+
+        let mut errors = Vec::new();
+        for (provider, model_id) in targets {
+            let model = match self.model(provider, model_id) {
+                Ok(m) => m,
+                Err(e) => {
+                    errors.push(format!("{provider}/{model_id}: {e}"));
+                    continue;
+                }
+            };
+            let mut attempt = 0;
+            loop {
+                let wire_req = wire::request(&req, None, rm.temperature)?;
+                let started = now_ms();
+                match self.call(&model, wire_req, req.stream, cx).await {
+                    Ok(resp) => {
+                        let (message, stop, usage) = wire::response(&resp)?;
+                        let spent = Spent {
+                            role: role.to_string(),
+                            purpose: req.purpose.clone(),
+                            provider: provider.to_string(),
+                            model: model_id.to_string(),
+                            usage,
+                            usd: self.cfg.usd(provider, model_id, usage),
+                            ms: (now_ms() - started).max(0) as u64,
+                        };
+                        db::record(&self.ctx.store, now_ms(), &spent)?;
+                        let payload = serde_json::to_value(&spent)?;
+                        match &cx.corr {
+                            Some(corr) => self.ctx.emit_following(models::TOPIC_SPENT, corr, payload)?,
+                            None => self.ctx.emit(models::TOPIC_SPENT, payload)?,
+                        };
+                        return Ok(ChatResponse {
+                            message,
+                            stop,
+                            usage,
+                            provider: provider.to_string(),
+                            model: model_id.to_string(),
+                        });
+                    }
+                    Err(Failure::Retry(e, wait)) if attempt < self.cfg.retries => {
+                        tracing::warn!("models: {provider}/{model_id} failed, trying again: {e}");
+                        let backoff = Duration::from_millis(500 * 4u64.pow(attempt.min(4)));
+                        tokio::time::sleep(wait.unwrap_or(backoff).min(Duration::from_secs(20))).await;
+                        attempt += 1;
+                    }
+                    Err(Failure::Retry(e, _)) | Err(Failure::Next(e)) => {
+                        errors.push(format!("{provider}/{model_id}: {e}"));
+                        break;
+                    }
+                }
+            }
+        }
+        Err(Error::plugin(format!("models: role {role} failed: {}", errors.join("; "))))
+    }
+
+    async fn call(
+        &self,
+        model: &DynModel<Completion>,
+        req: CompletionRequest,
+        stream: bool,
+        cx: &CallCx,
+    ) -> std::result::Result<CompletionResponse, Failure> {
+        let fail = |e: ProviderError, may_retry: bool| {
+            let wait = e.report().retry_after(std::time::SystemTime::now());
+            if may_retry && e.is_retryable() {
+                Failure::Retry(e.to_string(), wait)
+            } else {
+                Failure::Next(e.to_string())
+            }
+        };
+        if !stream {
+            return model.call(req).await.map_err(|e| fail(e, true));
+        }
+        let mut s = model.stream(req).map_err(|e| fail(e, true))?;
+        // Once text has gone out, trying again would say it twice.
+        let mut said = false;
+        while let Some(item) = s.next().await {
+            match item {
+                Ok(Item::Event(StreamEvent::Text { text, .. })) if !text.is_empty() => {
+                    said = true;
+                    let payload = serde_json::to_value(Delta { text }).unwrap_or(Value::Null);
+                    let _ = match &cx.corr {
+                        Some(corr) => self.ctx.emit_following(models::TOPIC_DELTA, corr, payload),
+                        None => self.ctx.emit(models::TOPIC_DELTA, payload),
+                    };
+                }
+                Ok(_) => {}
+                Err(e) => return Err(fail(e, !said)),
+            }
+        }
+        s.finish().await.map_err(|e| fail(e, !said))
+    }
+}
