@@ -21,6 +21,7 @@ pub mod kernel;
 pub mod plugin;
 pub mod privacy;
 pub mod registry;
+pub mod secrets;
 pub mod store;
 
 pub use bus::{Bus, Subscription};
@@ -33,6 +34,7 @@ pub use kernel::{Kernel, KernelBuilder, LoadReport, LoadStatus};
 pub use plugin::{Ctx, Egress, Manifest, Plugin, Runtime};
 pub use privacy::PrivacyMode;
 pub use registry::Registry;
+pub use secrets::{FileSecrets, MemorySecrets, SecretStore};
 pub use store::Store;
 
 pub use async_trait::async_trait;

@@ -43,7 +43,7 @@ note = "agent loop (rig-core, else thin loop on the gateway); sessions; runs for
 [[plugin]]
 name = "mail-imap"
 status = "planned"
-note = "IMAP IDLE + SMTP (async-imap, lettre, mail-parser); one entry per account"
+note = "IMAP IDLE + SMTP (async-imap, lettre, mail-parser); one entry, accounts listed in its config"
 
 [[plugin]]
 name = "mail-gmail"
@@ -217,6 +217,18 @@ owner = "sip"
 status = "planned"
 note = "Item (the call's transcript)"
 
+[[topic]]
+id = "mail.state"
+owner = "mail-imap"
+status = "planned"
+note = "AccountState"
+
+[[topic]]
+id = "memory.changed"
+owner = "memory"
+status = "planned"
+note = "Changed"
+
 # ── Capabilities ─────────────────────────────────────────────────────────────────────
 # Types are in crates/contracts, one module per domain.
 
@@ -345,3 +357,99 @@ id = "schedule.list"
 owner = "scheduler"
 status = "planned"
 note = "-> Vec<Task>; model tool"
+
+[[capability]]
+id = "agent.digest"
+owner = "agent"
+status = "planned"
+note = "SectionArgs -> Section; prompt section"
+
+[[capability]]
+id = "agent.recall"
+owner = "agent"
+status = "planned"
+note = "Recall -> Vec<Snippet>; model tool; FTS over every session"
+
+[[capability]]
+id = "context.build"
+owner = "context"
+status = "planned"
+note = "BuildRequest -> Built"
+
+[[capability]]
+id = "context.spill"
+owner = "context"
+status = "planned"
+note = "Spill -> Spilled"
+
+[[capability]]
+id = "context.read"
+owner = "context"
+status = "planned"
+note = "ReadArgs -> Chunk; model tool"
+
+[[capability]]
+id = "memory.snapshot"
+owner = "memory"
+status = "planned"
+note = "SectionArgs -> Section; prompt section"
+
+[[capability]]
+id = "memory.remember"
+owner = "memory"
+status = "planned"
+note = "Remember -> State; model tool"
+
+[[capability]]
+id = "memory.state"
+owner = "memory"
+status = "planned"
+note = "-> State"
+
+[[capability]]
+id = "mail.accounts"
+owner = "mail-imap"
+status = "planned"
+note = "-> Vec<AccountState>"
+
+[[capability]]
+id = "mail.search"
+owner = "mail-imap"
+status = "planned"
+note = "Search -> Vec<Summary>; model tool"
+
+[[capability]]
+id = "mail.read"
+owner = "mail-imap"
+status = "planned"
+note = "Get -> Mail; model tool"
+
+[[capability]]
+id = "mail.draft"
+owner = "mail-imap"
+status = "planned"
+note = "DraftArgs -> Draft; model tool; nothing is sent"
+
+[[capability]]
+id = "mail.drafts"
+owner = "mail-imap"
+status = "planned"
+note = "-> Vec<Draft>"
+
+[[capability]]
+id = "mail.send"
+owner = "mail-imap"
+status = "planned"
+note = "SendArgs -> Sent; the user's confirmation, not a model tool by default"
+
+[[capability]]
+id = "mail.discard"
+owner = "mail-imap"
+status = "planned"
+note = "SendArgs -> {discarded}"
+
+[[capability]]
+id = "skills.index"
+owner = "skills"
+status = "planned"
+note = "SectionArgs -> Section; prompt section"

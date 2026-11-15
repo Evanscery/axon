@@ -13,6 +13,11 @@ pub const RUN: &str = "agent.run";
 pub const SESSIONS: &str = "agent.sessions";
 /// `{ session }` → `Vec<models::Message>`.
 pub const TRANSCRIPT: &str = "agent.transcript";
+/// `context::SectionArgs` → `context::Section`: one line per recent background run, so
+/// the chat knows what the assistant did while the user was away.
+pub const DIGEST: &str = "agent.digest";
+/// `Recall` → `Vec<Snippet>`; model tool: search every past session.
+pub const RECALL: &str = "agent.recall";
 
 /// Payload `RunStarted`.
 pub const TOPIC_STARTED: &str = "agent.run.started";
@@ -186,4 +191,28 @@ pub fn caller_kind(caller: &str) -> Option<RunKind> {
         "reflect" => Some(RunKind::Reflect),
         _ => None,
     }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Recall {
+    /// Words to look for in past conversations and past background runs.
+    pub query: String,
+    /// At most this many passages. Default 5.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u32>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Snippet {
+    pub session: String,
+    pub kind: RunKind,
+    pub ts: i64,
+    /// `user`, `assistant` or `tool`.
+    pub role: String,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct TranscriptQuery {
+    pub session: String,
 }

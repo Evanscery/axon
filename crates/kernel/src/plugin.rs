@@ -102,12 +102,20 @@ pub struct Ctx {
     pub privacy: PrivacyMode,
     pub store: Store,
     pub i18n: Arc<I18n>,
+    pub(crate) secrets: Arc<dyn crate::secrets::SecretStore>,
     pub(crate) manifest: Arc<Manifest>,
     pub(crate) bus: Bus,
     pub(crate) caps: Arc<Capabilities>,
 }
 
 impl Ctx {
+    /// The secret stored for one of this instance's config fields (schema `x-secret`).
+    pub fn secret(&self, field: &str) -> Result<Option<String>> {
+        self.secrets
+            .get(&crate::secrets::secret_key(&self.id, field))
+            .map(|v| v.filter(|s| !s.is_empty()))
+    }
+
     /// This instance's config as a typed struct.
     pub fn config_as<T: serde::de::DeserializeOwned>(&self) -> Result<T> {
         serde_json::from_value(self.config.clone())

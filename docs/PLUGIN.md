@@ -1,0 +1,104 @@
+# Writing an Axon plugin
+
+Read this, `contracts/registry.toml`, the contract module for your domain in
+`crates/contracts/src/`, and `plugins/wake/` (the reference plugin, with tests) before
+writing anything.
+
+## Rules
+
+1. Before building anything run `tools/have <keyword>`. If the registry lists it, the
+   code goes in the plugin that owns it. If a library does it, use the library.
+2. A plugin depends on `axon-kernel` and `axon-contracts` only (`axon-testkit` as a
+   dev-dependency). Never on another plugin. `tools/check-deps` enforces it.
+3. Plugins talk in two ways, both JSON: bus events and capability calls. Types and names
+   come from `crates/contracts`; a plugin never invents a name that is not in the
+   registry under its own name (the kernel refuses to start it).
+4. No test calls a real model, mail server or any network service. Use the fakes in
+   `crates/testkit` (FakeJudge, FakeAgent, FakeModel) or a scripted local server.
+5. Builds on the dev box: `CARGO_BUILD_JOBS=1 nice -n 19 ionice -c3 cargo test -p <crate>`,
+   one cargo command at a time.
+6. Must build for Windows and Android (aarch64-linux-android): TLS is rustls with the
+   `ring` provider, never OpenSSL / native-tls; no code that needs a shell or a
+   subprocess.
+7. Secrets (passwords, API keys) are never config values. Mark the field in the config
+   schema `"x-secret" = true` and read it with `ctx.secret("<field>")`.
+8. Text shown to the user or to the model comes from Fluent files:
+   `locales/{en,zh-CN,ja}/<plugin>.ftl`, added at start with
+   `ctx.i18n.add(locale, include_str!(…))`, read with `ctx.i18n.t(key, &[])`.
+   All three languages are written, natively, not translated word for word.
+
+## Layout
+
+```
+plugins/<name>/Cargo.toml        package axon-<name>
+plugins/<name>/src/lib.rs        the Plugin impl; config.rs, db.rs … as needed
+plugins/<name>/tests/<name>.rs   offline tests through a real Kernel
+```
+
+`Cargo.toml` copies `plugins/wake/Cargo.toml` (workspace versions; `rusqlite = { version
+= "0.42", features = ["bundled"] }` only if the plugin stores anything).
+
+## Kernel API (crate `axon_kernel`)
+
+```rust
+#[async_trait]
+pub trait Plugin: Send + Sync {
+    fn manifest(&self) -> Manifest;
+    /// Egress for this config (default: manifest().egress).
+    fn egress(&self, config: &Value) -> Egress { … }
+    async fn start(&self, ctx: Ctx) -> Result<()>;
+    async fn stop(&self) -> Result<()> { Ok(()) }   // abort spawned tasks here
+}
+
+Manifest { name, version, provides: Vec<String>, emits: Vec<String>, requires: Vec<String>,
+           egress: Egress, runtime: Runtime, config_schema: Value }   // Default::default()
+Egress::{None, Service, UserEndpoint, ThirdParty}
+//  Service: talks only to the service that already holds the data (the user's mail
+//  server). UserEndpoint: an endpoint the user configured. ThirdParty: anything else.
+
+Ctx (Clone):
+  ctx.id                         // config entry id
+  ctx.config_as::<T>()?          // typed config (T: Deserialize, #[serde(default)])
+  ctx.secret("field")?           // Option<String>
+  ctx.store                      // Store: .migrate("ns", &["CREATE TABLE …"])?, .with(|conn| …)?
+  ctx.i18n                       // Arc<I18n>
+  ctx.privacy                    // PrivacyMode
+  ctx.provide(cap)?              // cap must be in manifest.provides
+  ctx.emit(topic, payload)?      // topic must be in manifest.emits
+  ctx.subscribe("mail.received") // Subscription; .recv().await -> Option<Arc<Event>>
+  ctx.has("judge.decide")
+  ctx.invoke("agent.run", json).await?            // -> Value
+  ctx.invoke_following(cap, corr, json).await?    // same, tagged with a correlation id
+
+FnCapability::new(NAME, "Description the model reads.", move |args: ArgType, cx: CallCx| {
+    let inner = inner.clone();
+    async move { Ok(serde_json::to_value(inner.do_it(args, &cx.caller).await?)?) }
+})   // ArgType: Deserialize + JsonSchema; cx.caller is "agent:<kind>:<run>" for a model call
+
+Error::{Config(String), InvalidArgs{capability, message}, Refused(String), …}, Error::plugin(e)
+Event { id, ts, topic, source, corr, payload }
+axon_kernel::envelope::now_ms()
+```
+
+Store tables are prefixed with the plugin name. Migrations are append-only: add a new
+string to the list, never edit an old one.
+
+## Config
+
+One `#[derive(Serialize, Deserialize, JsonSchema)] #[serde(default)]` struct with a
+`Default` that works out of the box. Every field carries
+`#[schemars(extend("x-level" = "basic"))]` or `"advanced"`; the settings page is drawn
+from this schema, and the doc comment is the field's help text. Add
+`"x-evolvable" = true` only to fields the assistant may tune by itself, and
+`"x-secret" = true` to secrets.
+
+## Tests
+
+Start a real `Kernel` with the plugin and fakes, drive it through capabilities and
+events, assert on results, emitted events and what the fakes recorded
+(`plugins/wake/tests/wake.rs`). Name tests after the behaviour they pin down.
+
+## When done
+
+Set the plugin's rows in `contracts/registry.toml` to `implemented`; run
+`cargo test -p axon-<name>`, `cargo test -p axon-kernel` and `tools/check-deps`.

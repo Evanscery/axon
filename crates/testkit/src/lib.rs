@@ -6,6 +6,7 @@
 
 use axon_contracts::agent::{self, RunRequest, RunResult, RunStep};
 use axon_contracts::judge::{self, Answer, JudgeRequest, JudgeResponse};
+use axon_contracts::models::{self, ChatRequest, ChatResponse, Message, RoleInfo, Stop, ToolCall};
 use axon_contracts::{notify, Usage};
 use axon_kernel::capability::FnCapability;
 use axon_kernel::{async_trait, Ctx, Manifest, Plugin, Registry, Result};
@@ -186,5 +187,133 @@ impl Plugin for FakeAgent {
                 }
             },
         ))
+    }
+}
+
+type ModelScript = dyn Fn(&ChatRequest, usize) -> Result<Reply> + Send + Sync;
+
+/// What a scripted model answers.
+#[derive(Debug, Clone, Default)]
+pub struct Reply {
+    pub text: String,
+    /// Tools to call: capability name as the model was offered it, and arguments.
+    pub calls: Vec<(String, axon_kernel::Value)>,
+    pub usage: Usage,
+}
+
+impl Reply {
+    pub fn text(text: &str) -> Self {
+        Reply {
+            text: text.into(),
+            usage: Usage { input: 100, output: 20, cached: 0 },
+            ..Default::default()
+        }
+    }
+    pub fn call(name: &str, arguments: axon_kernel::Value) -> Self {
+        Reply {
+            calls: vec![(name.into(), arguments)],
+            usage: Usage { input: 100, output: 20, cached: 0 },
+            ..Default::default()
+        }
+    }
+}
+
+/// A model gateway that answers from a script: `script(request, n)` where `n` counts
+/// calls from 0. Records every request. Every role has the same window.
+#[derive(Clone)]
+pub struct FakeModel {
+    script: Arc<ModelScript>,
+    pub requests: Arc<Mutex<Vec<ChatRequest>>>,
+    pub window: u32,
+}
+
+impl FakeModel {
+    pub fn new(script: impl Fn(&ChatRequest, usize) -> Result<Reply> + Send + Sync + 'static) -> Self {
+        FakeModel {
+            script: Arc::new(script),
+            requests: Default::default(),
+            window: 32_000,
+        }
+    }
+
+    pub fn window(mut self, window: u32) -> Self {
+        self.window = window;
+        self
+    }
+
+    pub fn calls(&self) -> Vec<ChatRequest> {
+        self.requests.lock().unwrap().clone()
+    }
+}
+
+#[derive(serde::Deserialize, schemars::JsonSchema)]
+struct NoArgs {}
+
+#[async_trait]
+impl Plugin for FakeModel {
+    fn manifest(&self) -> Manifest {
+        Manifest {
+            name: "models".into(),
+            version: "fake".into(),
+            provides: vec![models::CHAT.into(), models::ROLES.into()],
+            emits: vec![models::TOPIC_DELTA.into()],
+            ..Default::default()
+        }
+    }
+
+    async fn start(&self, ctx: Ctx) -> Result<()> {
+        let this = self.clone();
+        let bus = ctx.clone();
+        ctx.provide(FnCapability::new(
+            models::CHAT,
+            "Scripted model.",
+            move |req: ChatRequest, cx| {
+                let (this, bus) = (this.clone(), bus.clone());
+                async move {
+                    let n = {
+                        let mut reqs = this.requests.lock().unwrap();
+                        reqs.push(req.clone());
+                        reqs.len() - 1
+                    };
+                    let reply = (this.script)(&req, n)?;
+                    if req.stream && !reply.text.is_empty() {
+                        let delta = serde_json::to_value(models::Delta { text: reply.text.clone() })?;
+                        match &cx.corr {
+                            Some(corr) => bus.emit_following(models::TOPIC_DELTA, corr, delta)?,
+                            None => bus.emit(models::TOPIC_DELTA, delta)?,
+                        };
+                    }
+                    let mut message = Message::assistant(reply.text);
+                    message.tool_calls = reply
+                        .calls
+                        .into_iter()
+                        .enumerate()
+                        .map(|(i, (name, arguments))| ToolCall { id: format!("call{n}_{i}"), name, arguments })
+                        .collect();
+                    Ok(serde_json::to_value(ChatResponse {
+                        stop: if message.tool_calls.is_empty() { Stop::End } else { Stop::ToolCalls },
+                        message,
+                        usage: reply.usage,
+                        provider: "fake".into(),
+                        model: "fake".into(),
+                    })?)
+                }
+            },
+        ))?;
+        let window = self.window;
+        ctx.provide(FnCapability::new(models::ROLES, "Scripted roles.", move |_: NoArgs, _cx| async move {
+            let roles: Vec<RoleInfo> = ["chat", "wake", "reflect", "compact"]
+                .iter()
+                .map(|r| RoleInfo {
+                    role: r.to_string(),
+                    provider: "fake".into(),
+                    model: "fake".into(),
+                    window,
+                    tools: true,
+                    local: false,
+                })
+                .collect();
+            Ok(serde_json::to_value(roles)?)
+        }))
     }
 }
