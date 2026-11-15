@@ -7,6 +7,7 @@ use crate::i18n::I18n;
 use crate::plugin::{Ctx, Egress, Manifest, Plugin};
 use crate::privacy::PrivacyMode;
 use crate::registry::Registry;
+use crate::secrets::{MemorySecrets, SecretStore};
 use crate::store::Store;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -55,6 +56,7 @@ pub struct KernelBuilder {
     store: Option<Store>,
     registry: Registry,
     i18n: Arc<I18n>,
+    secrets: Arc<dyn SecretStore>,
 }
 
 impl Default for KernelBuilder {
@@ -64,6 +66,7 @@ impl Default for KernelBuilder {
             store: None,
             registry: Registry::builtin(),
             i18n: Arc::new(I18n::default()),
+            secrets: Arc::new(MemorySecrets::default()),
         }
     }
 }
@@ -97,6 +100,11 @@ impl KernelBuilder {
         self
     }
 
+    pub fn secrets(mut self, secrets: Arc<dyn SecretStore>) -> Self {
+        self.secrets = secrets;
+        self
+    }
+
     pub fn build(self) -> Result<Kernel> {
         let store = match self.store {
             Some(s) => s,
@@ -107,6 +115,7 @@ impl KernelBuilder {
             caps: Arc::new(Capabilities::default()),
             store,
             i18n: self.i18n,
+            secrets: self.secrets,
             registry: self.registry,
             factories: self.factories,
             running: tokio::sync::Mutex::new(Vec::new()),
@@ -128,6 +137,7 @@ pub struct Kernel {
     caps: Arc<Capabilities>,
     store: Store,
     i18n: Arc<I18n>,
+    secrets: Arc<dyn SecretStore>,
     registry: Registry,
     factories: BTreeMap<String, Factory>,
     running: tokio::sync::Mutex<Vec<(String, Arc<dyn Plugin>)>>,
@@ -215,6 +225,7 @@ impl Kernel {
                 privacy: config.privacy,
                 store: self.store.clone(),
                 i18n: self.i18n.clone(),
+                secrets: self.secrets.clone(),
                 manifest: Arc::new(manifest),
                 bus: self.bus.clone(),
                 caps: self.caps.clone(),
@@ -348,6 +359,10 @@ impl Kernel {
 
     pub fn i18n(&self) -> &Arc<I18n> {
         &self.i18n
+    }
+
+    pub fn secrets(&self) -> &Arc<dyn SecretStore> {
+        &self.secrets
     }
 
     pub fn registry(&self) -> &Registry {

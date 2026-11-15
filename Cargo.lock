@@ -53,6 +53,7 @@ version = "0.1.0"
 dependencies = [
  "axon-contracts",
  "axon-kernel",
+ "schemars",
  "serde",
  "serde_json",
  "tokio",
