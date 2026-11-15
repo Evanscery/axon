@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { app, apply, attempt, setup } from "../lib/app.svelte";
-  import { rpc } from "../lib/host";
+  import { openLink, rpc } from "../lib/host";
   import { languages, locale, t } from "../lib/i18n.svelte";
 
   interface Preset {
@@ -91,7 +91,7 @@
       <input type="password" bind:value={key} autocomplete="off" />
       <small>
         {t("setup-key-note")}
-        {#if chosen?.keys}<a href={chosen.keys} target="_blank" rel="noreferrer">{t("setup-key-get", { service: chosen.label })}</a>{/if}
+        {#if chosen?.keys}<a href={chosen.keys} onclick={(e) => (e.preventDefault(), openLink(chosen.keys))}>{t("setup-key-get", { service: chosen.label })}</a>{/if}
       </small>
     </label>
 

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- A nerve cell at the moment it fires: the cell body, the axon leaving it, the spike.
+       Everything sits inside the middle 60 %, which is what an Android adaptive icon keeps. -->
+  <rect width="1024" height="1024" fill="#6a3fb5"/>
+  <path d="M232 512h40M492 512h62l44-124 68 248 44-124h82" fill="none" stroke="#fff" stroke-width="52" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="380" cy="512" r="124" fill="#fff"/>
+  <circle cx="380" cy="512" r="54" fill="#c4265a"/>
+</svg>

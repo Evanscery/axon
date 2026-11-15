@@ -1,0 +1,36 @@
+[package]
+name = "axon-app"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Axon on a device: the host in the app's own process, behind a Tauri window"
+
+[lib]
+name = "axon_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+axon-host = { path = "../crates/host" }
+axon-kernel.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
+sys-locale = "0.3"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std", "tracing-log"] }
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-notification = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-autostart = "2"
+
+[target.'cfg(target_os = "android")'.dependencies]
+# The same versions the HTTP stack uses: the certificate verifier keeps one global per
+# process, and it is initialized here with the app's context.
+jni = "0.22"
+rustls-platform-verifier = "0.7"

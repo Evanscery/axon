@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import { app, apply, attempt, plugin, setAdvanced } from "../lib/app.svelte";
+  import { onDevice, shell } from "../lib/host";
   import { languages, locale, t } from "../lib/i18n.svelte";
   import Setup from "./Setup.svelte";
   import MailAccounts from "./MailAccounts.svelte";
@@ -17,6 +19,28 @@
   const held = $derived((app.host?.plugins ?? []).filter((p) => p.state === "refused" && p.why === "privacy"));
 
   const set = (id: string, path: string[], value: unknown) => attempt(() => apply([{ id, path, value }]));
+
+  /**
+   * What depends on the device. `autostart`: the desktop app starts with the system.
+   * `background`: Android lets the app work while the phone sleeps.
+   */
+  let device = $state<{ autostart?: boolean; background?: boolean }>({});
+  const look = async () => { device = (await shell("shell_state")) ?? {}; };
+  onMount(() => {
+    look();
+    // The answer to the system's battery question arrives while the app is hidden.
+    const back = () => { if (!document.hidden) look(); };
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  });
+  async function startWithSystem(on: boolean) {
+    await attempt(() => shell("set_autostart", { on }));
+    await look();
+  }
+
+  /** The end of the app's log, for telling what went wrong on a device. */
+  let log = $state<string | null>(null);
+  const readLog = async () => { log = (await shell<string>("log_tail")) ?? ""; };
 </script>
 
 <div class="view">
@@ -91,6 +115,27 @@
     </div>
   </section>
 
+  {#if device.autostart !== undefined}
+    <section class="group">
+      <label class="advanced">
+        <input type="checkbox" checked={device.autostart} onchange={(e) => startWithSystem(e.currentTarget.checked)} />
+        <span><strong>{t("settings-autostart")}</strong><small>{t("settings-autostart-note")}</small></span>
+      </label>
+    </section>
+  {/if}
+
+  {#if device.background !== undefined}
+    <section class="group">
+      <h2>{t("settings-background")}</h2>
+      {#if device.background}
+        <p class="small muted">{t("settings-background-on")}</p>
+      {:else}
+        <p class="small held">{t("settings-background-off")}</p>
+        <div class="row"><button class="btn" onclick={() => shell("ask_background")}>{t("settings-background-allow")}</button></div>
+      {/if}
+    </section>
+  {/if}
+
   <section class="group">
     <label class="advanced">
       <input type="checkbox" checked={app.advanced} onchange={(e) => setAdvanced(e.currentTarget.checked)} />
@@ -114,6 +159,19 @@
           </div>
         </details>
       {/each}
+      {#if onDevice}
+        <details ontoggle={(e) => { if (e.currentTarget.open) readLog(); }}>
+          <summary><span>{t("settings-log")}</span></summary>
+          <div class="inner stack">
+            <p class="small muted">{t("settings-log-note")}</p>
+            <pre class="log">{log || t("settings-log-empty")}</pre>
+            <div class="row">
+              <button class="btn" onclick={readLog}>{t("settings-log-refresh")}</button>
+              <button class="btn" onclick={() => navigator.clipboard?.writeText(log ?? "")}>{t("settings-log-copy")}</button>
+            </div>
+          </div>
+        </details>
+      {/if}
     {/if}
   </section>
 </div>
@@ -126,6 +184,7 @@
   .modes span, .advanced span { display: grid; }
   .modes small, .advanced small { color: var(--muted); font-size: var(--text-s); }
   .held { color: var(--spike); overflow-wrap: anywhere; }
+  .log { margin: 0; max-height: 22rem; overflow: auto; padding: 0.7rem; border: 1px solid var(--line); border-radius: 6px; font-size: 0.72rem; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
   details { border-top: 1px solid var(--line); }
   details:last-child { border-bottom: 1px solid var(--line); }
   summary { display: flex; justify-content: space-between; gap: 1rem; padding: 0.7rem 0; cursor: pointer; font-weight: 600; }
