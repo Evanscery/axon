@@ -27,7 +27,7 @@ note = "LiteRT-LM provider (Gemma on NPU/GPU)"
 
 [[plugin]]
 name = "judge"
-status = "planned"
+status = "implemented"
 note = "decision contract, same shape as Jev System One: questions + criteria -> choice + probabilities. backends: jev-api (cloud), local (Jev-style GGUF via models-local), logprobs (any local model)"
 
 [[plugin]]
@@ -253,7 +253,7 @@ note = "SpendQuery -> SpendReport"
 [[capability]]
 id = "judge.decide"
 owner = "judge"
-status = "planned"
+status = "implemented"
 note = "JudgeRequest -> JudgeResponse"
 
 [[capability]]
