@@ -10,3 +10,5 @@ data/costs.local.md
 data/dev/
 node_modules/
 dist/
+*.jks
+src-tauri/gen/schemas/

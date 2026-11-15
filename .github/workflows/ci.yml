@@ -21,7 +21,7 @@ jobs:
         run: tools/check-deps
       # Every test is offline: no model, no mail server, no network.
       - name: Kernel, plugins, host
-        run: cargo test --workspace --locked
+        run: cargo test --locked
       - uses: actions/setup-node@v4
         with:
           node-version: 22

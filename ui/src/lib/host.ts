@@ -41,6 +41,26 @@ export async function rpc<T = any>(method: string, params: unknown = {}): Promis
   return body.result as T;
 }
 
+/** Whether this is the app on a device (not a browser against the dev server). */
+export const onDevice = tauri;
+
+/** Asks the shell itself, for what only the app has (start with the system). */
+export async function shell<T = any>(command: string, args: Record<string, unknown> = {}): Promise<T | undefined> {
+  if (!tauri) return undefined;
+  const { invoke } = await import("@tauri-apps/api/core");
+  return invoke<T>(command, args);
+}
+
+/** Opens a link in the system's browser. */
+export async function openLink(url: string) {
+  if (tauri) {
+    const { openUrl } = await import("@tauri-apps/plugin-opener");
+    await openUrl(url);
+  } else {
+    window.open(url, "_blank", "noreferrer");
+  }
+}
+
 /** Calls a capability as the user. */
 export const call = <T = any>(capability: string, args: unknown = {}) =>
   rpc<T>("invoke", { capability, arguments: args });
