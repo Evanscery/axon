@@ -1,0 +1,149 @@
+# Everything that exists in Axon, or has a place kept for it.
+#
+# Before building anything: `tools/have <keyword>`. If it is listed here it already exists
+# (implemented), is scheduled (planned), or its place is kept (reserved) — the code goes
+# there, not somewhere new.
+#
+# status: implemented | planned | reserved
+# The kernel refuses to start a plugin that provides a capability or emits a topic not
+# listed under its name.
+
+# ── Plugins ──────────────────────────────────────────────────────────────────────────
+
+[[plugin]]
+name = "models"
+status = "planned"
+note = "model gateway: [providers.*] + [models.<role>] (vocabulary of hotaru-call config.toml); protocols openai-compatible, anthropic, gemini; fallback per role; token ledger"
+
+[[plugin]]
+name = "models-local"
+status = "planned"
+note = "in-process llama.cpp (llama-cpp-2), GGUF: Qwen3.5 small, Gemma 4 E-series; also runs Jev-style GGUF for judge-local"
+
+[[plugin]]
+name = "models-litert"
+status = "reserved"
+note = "LiteRT-LM provider (Gemma on NPU/GPU)"
+
+[[plugin]]
+name = "judge"
+status = "planned"
+note = "decision contract, same shape as Jev System One: questions + criteria -> choice + probabilities. backends: jev-api (cloud), local (Jev-style GGUF via models-local), logprobs (any local model)"
+
+[[plugin]]
+name = "context"
+status = "planned"
+note = "context builder with a token budget per model role; fixed layer order for cache hits; slimming; spill of long tool results; compaction"
+
+[[plugin]]
+name = "agent"
+status = "planned"
+note = "agent loop (rig-core, else thin loop on the gateway); sessions; runs for chat, wake, schedule, reflect"
+
+[[plugin]]
+name = "mail-imap"
+status = "planned"
+note = "IMAP IDLE + SMTP (async-imap, lettre, mail-parser); one entry per account"
+
+[[plugin]]
+name = "mail-gmail"
+status = "reserved"
+note = "Gmail REST connector; restricted scopes need CASA, so advanced mode with the user's own OAuth client"
+
+[[plugin]]
+name = "mail-graph"
+status = "reserved"
+note = "Microsoft Graph connector (Outlook)"
+
+[[plugin]]
+name = "wake"
+status = "planned"
+note = "proactive wake-up: rules prefilter -> judge on wake conditions -> attention-level thresholds -> immediate LLM run / batch / store only. Nothing reaches the user without an LLM run."
+
+[[plugin]]
+name = "notify"
+status = "planned"
+note = "local notifications (tauri-plugin-notification; Android channels per level); only LLM-written results"
+
+[[plugin]]
+name = "notify-telegram"
+status = "reserved"
+
+[[plugin]]
+name = "notify-ntfy"
+status = "reserved"
+
+[[plugin]]
+name = "scheduler"
+status = "planned"
+note = "cron + one-shot timers; platform wake-ups (Android AlarmManager / WorkManager, Windows catch-up)"
+
+[[plugin]]
+name = "memory"
+status = "planned"
+note = "bounded user profile + experience notes (prompt snapshot); every session in FTS5; recall"
+
+[[plugin]]
+name = "skills"
+status = "planned"
+note = "procedural memory as agentskills-format Markdown; index in the prompt, body on demand; create / patch"
+
+[[plugin]]
+name = "reflect"
+status = "planned"
+note = "self-evolution: statistics-only threshold calibration; batched reflection runs -> proposals into the evolved config layer, memory and skills; log with reason and evidence; undo"
+
+[[plugin]]
+name = "sip"
+status = "planned"
+note = "SIP user agent (rsipstack), both platforms: a call becomes a PCM frame stream + call.* events"
+
+[[plugin]]
+name = "call-pipecat"
+status = "planned"
+note = "Windows voice pipeline: Python sidecar reusing hotaru-call server/ (Soniox -> Gemini -> Fish)"
+
+[[plugin]]
+name = "call-android"
+status = "planned"
+note = "Android voice pipeline: active-call, else a thin Kotlin pipeline; core-telecom self-managed calls"
+
+[[plugin]]
+name = "call-hfp"
+status = "reserved"
+note = "Bluetooth hands-free bridge on Windows (real SIM number); feasibility unproven"
+
+[[plugin]]
+name = "mcp-client"
+status = "planned"
+note = "third-party tools from MCP servers (rmcp): HTTP on both platforms, stdio on Windows"
+
+[[plugin]]
+name = "sync"
+status = "reserved"
+note = "multi-device sync over dumb storage: reuse NKNote crates/core/src/sync.rs + remote/"
+
+[[plugin]]
+name = "script-host"
+status = "reserved"
+note = "plugins written as scripts in an embedded runtime"
+
+[[plugin]]
+name = "external-agent"
+status = "reserved"
+note = "an outside agent (dsh, pi) attached over ACP / JSON-RPC, Windows"
+
+# ── Topics ───────────────────────────────────────────────────────────────────────────
+
+[[topic]]
+id = "kernel.started"
+owner = "kernel"
+status = "implemented"
+
+[[topic]]
+id = "kernel.stopped"
+owner = "kernel"
+status = "implemented"
+
+# ── Capabilities ─────────────────────────────────────────────────────────────────────
+# Added by each module as it is specified; a module's rows land together with its contract.
