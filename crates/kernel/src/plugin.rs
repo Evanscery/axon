@@ -1,0 +1,177 @@
+use crate::bus::{Bus, Subscription};
+use crate::capability::{CallCx, Capabilities, Capability};
+use crate::envelope::Event;
+use crate::error::{Error, Result};
+use crate::i18n::I18n;
+use crate::privacy::PrivacyMode;
+use crate::store::Store;
+use async_trait::async_trait;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::sync::Arc;
+
+/// How far a plugin sends the user's data. Ordered: each level includes the ones before.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(rename_all = "kebab-case")]
+pub enum Egress {
+    /// Stays on the device.
+    #[default]
+    None,
+    /// Talks only to the service where the data already lives (the user's own mail
+    /// server, their SIP registrar).
+    Service,
+    /// Sends data to an inference endpoint the user runs.
+    UserEndpoint,
+    /// Sends data to a third party (cloud model, speech recognition, speech synthesis).
+    ThirdParty,
+}
+
+/// How a plugin runs. Only `Native` exists in the first version; the others are named
+/// now so a manifest never has to change shape later.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum Runtime {
+    /// Rust, compiled into the kernel's process.
+    #[default]
+    Native,
+    /// Tools from an MCP server.
+    Mcp,
+    /// Its own process, speaking the bus envelope over stdio (Windows).
+    Sidecar,
+    /// Reserved: a script in an embedded runtime.
+    Script,
+    /// Reserved: an outside agent attached over ACP.
+    ExternalAgent,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Manifest {
+    /// Plugin name; `name` of the config entries that run it.
+    pub name: String,
+    pub version: String,
+    /// Capabilities it may register. Each must be in `contracts/registry.toml` under
+    /// this plugin.
+    #[serde(default)]
+    pub provides: Vec<String>,
+    /// Topics it may emit. Same rule.
+    #[serde(default)]
+    pub emits: Vec<String>,
+    /// Capabilities it calls. Missing ones are reported, not fatal: the plugin decides
+    /// how to degrade.
+    #[serde(default)]
+    pub requires: Vec<String>,
+    /// The furthest this plugin can send data, whatever its config.
+    #[serde(default)]
+    pub egress: Egress,
+    #[serde(default)]
+    pub runtime: Runtime,
+    /// JSON Schema of its config. The settings page is generated from it; fields carry
+    /// `x-level: basic | advanced` and `x-label` / `x-help` message ids.
+    #[serde(default)]
+    pub config_schema: Value,
+}
+
+#[async_trait]
+pub trait Plugin: Send + Sync {
+    fn manifest(&self) -> Manifest;
+
+    /// Egress with this config. A model provider pointed at localhost is not third-party.
+    fn egress(&self, _config: &Value) -> Egress {
+        self.manifest().egress
+    }
+
+    /// Register capabilities, subscribe, spawn tasks. Must return promptly: long work
+    /// goes into tasks the plugin stops in [`Plugin::stop`].
+    async fn start(&self, ctx: Ctx) -> Result<()>;
+
+    async fn stop(&self) -> Result<()> {
+        Ok(())
+    }
+}
+
+/// What a running plugin instance can reach. This is the whole surface: no plugin gets a
+/// reference to another plugin.
+#[derive(Clone)]
+pub struct Ctx {
+    /// Instance id (the config entry's id).
+    pub id: String,
+    pub config: Value,
+    pub privacy: PrivacyMode,
+    pub store: Store,
+    pub i18n: Arc<I18n>,
+    pub(crate) manifest: Arc<Manifest>,
+    pub(crate) bus: Bus,
+    pub(crate) caps: Arc<Capabilities>,
+}
+
+impl Ctx {
+    /// This instance's config as a typed struct.
+    pub fn config_as<T: serde::de::DeserializeOwned>(&self) -> Result<T> {
+        serde_json::from_value(self.config.clone())
+            .map_err(|e| Error::Config(format!("{}: {e}", self.id)))
+    }
+
+    pub fn provide(&self, cap: Arc<dyn Capability>) -> Result<()> {
+        let name = cap.spec().name;
+        if !self.manifest.provides.contains(&name) {
+            return Err(Error::Contract(format!(
+                "{} registers {name}, which its manifest does not list under provides",
+                self.manifest.name
+            )));
+        }
+        self.caps.register(&self.id, cap)
+    }
+
+    pub fn emit(&self, topic: &str, payload: Value) -> Result<Arc<Event>> {
+        self.emit_event(Event::new(topic, self.id.clone(), payload))
+    }
+
+    pub fn emit_following(&self, topic: &str, corr: &str, payload: Value) -> Result<Arc<Event>> {
+        self.emit_event(Event::new(topic, self.id.clone(), payload).following(corr))
+    }
+
+    fn emit_event(&self, event: Event) -> Result<Arc<Event>> {
+        if !self.manifest.emits.contains(&event.topic) {
+            return Err(Error::Contract(format!(
+                "{} emits {}, which its manifest does not list under emits",
+                self.manifest.name, event.topic
+            )));
+        }
+        Ok(self.bus.publish(event))
+    }
+
+    pub fn subscribe(&self, pattern: &str) -> Subscription {
+        self.bus.subscribe(pattern)
+    }
+
+    pub fn has(&self, capability: &str) -> bool {
+        self.caps.has(capability)
+    }
+
+    pub async fn invoke(&self, capability: &str, args: Value) -> Result<Value> {
+        self.caps
+            .invoke(capability, args, &CallCx::from(self.id.clone()))
+            .await
+    }
+
+    pub async fn invoke_following(
+        &self,
+        capability: &str,
+        corr: &str,
+        args: Value,
+    ) -> Result<Value> {
+        let cx = CallCx {
+            caller: self.id.clone(),
+            corr: Some(corr.to_string()),
+        };
+        self.caps.invoke(capability, args, &cx).await
+    }
+
+    /// Every capability currently provided, for the agent's tool list.
+    pub fn capabilities(&self) -> Vec<(String, crate::capability::CapSpec)> {
+        self.caps.list()
+    }
+}

@@ -1,0 +1,39 @@
+//! Axon kernel.
+//!
+//! The kernel owns nothing user-visible. Every feature is a plugin that talks to the
+//! others in exactly two ways:
+//!
+//! * events on the [`bus`] — `{v, id, ts, topic, source, corr, payload}`;
+//! * capability calls through [`capability::Capabilities`] — the same shape as an MCP
+//!   `tools/call`, so an internal tool, an MCP tool and an agent tool are one thing.
+//!
+//! Plugins never depend on each other's code. What may exist is listed in
+//! `contracts/registry.toml`; the kernel refuses to start a plugin that provides
+//! something the registry does not know.
+
+pub mod bus;
+pub mod capability;
+pub mod config;
+pub mod envelope;
+pub mod error;
+pub mod i18n;
+pub mod kernel;
+pub mod plugin;
+pub mod privacy;
+pub mod registry;
+pub mod store;
+
+pub use bus::{Bus, Subscription};
+pub use capability::{CallCx, CapSpec, Capabilities, Capability};
+pub use config::{compose, Entry, Layer, Resolved};
+pub use envelope::Event;
+pub use error::{Error, Result};
+pub use i18n::I18n;
+pub use kernel::{Kernel, KernelBuilder, LoadReport, LoadStatus};
+pub use plugin::{Ctx, Egress, Manifest, Plugin, Runtime};
+pub use privacy::PrivacyMode;
+pub use registry::Registry;
+pub use store::Store;
+
+pub use async_trait::async_trait;
+pub use serde_json::{json, Value};

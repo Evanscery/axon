@@ -1,0 +1,35 @@
+# Reuse list
+
+Code that already exists in the other projects on this machine. Look here (or run
+`tools/have <keyword>`) before writing something new.
+
+## NKNote — ~/projects/diary-editor (Tauri 2 + Rust core + Svelte 5, Android shipped)
+
+- crates/core/src/crypto.rs — Argon2id key derivation, XChaCha20-Poly1305, recovery code. Use for encryption at rest.
+- crates/core/src/sync.rs, crates/core/src/remote/ — serverless multi-device sync over dumb storage (folder, WebDAV, Google Drive). Reserved for the sync plugin.
+- crates/devserver — the core exposed over HTTP for browser development and Playwright tests. Pattern for crates/devserver here.
+- src-tauri/ (gen/android, keystore.properties handling) — Android project, signing, compressed native lib.
+- tests/e2e — Playwright two-instance browser tests.
+
+## hotaru-call — ~/projects/hotaru-call (Pipecat voice calls)
+
+- config.toml — vocabulary `[providers.<name>]` + `[models.<role>]` with fallback. The models plugin keeps it.
+- server/models.py — build_llm / build_stt / build_classifier: dispatch on provider protocol; Vertex token cache and fallback model.
+- server/reply.py — sentence splitter; EmotionJudge: how a Jev answer is used (`probabilities[choice] < min_probability` → ignore).
+- server/stt.py, server/tts.py — Soniox and Fish services connecting in the background, stall net (FINALIZE after 1.2 s of silence).
+- server/call.py — the pipeline and turn strategies. The Windows call sidecar is this, with the transport swapped.
+- server/memory.py — table memory. Reference for the memory plugin.
+- tests/ — fakes: FakeTTS, FakeClassifier, FakeClient (google-genai stream + 429), httpx.MockTransport.
+- data/costs.md — spend ledger format (when | service | what | est. USD, budgets in the header).
+- scripts/judge_bench.py — how to compare judge models on a fixed set (latency, agreement).
+- Jev request/response: POST {base_url}/v1/systemone, body {model, state, questions:{name:{type:"choice", instructions, criteria:[…]}}}, reply {answers:{name:{choice, probabilities, confidence}}, usage}; retries on 429/529.
+
+## watchmate — ~/projects/watchmate (Android, Kotlin)
+
+- server/log_receiver.py — receives debug logs from the phone (Caddy /watchmate-log → 127.0.0.1:8110).
+- app/ — accessibility service, notification listener, overlay: Android background-permission experience.
+
+## dsh — @deepseek-ai/dsh (reference only; Node, cannot run on Android)
+
+- `dsh --dump-config-schema` — entry / patch-list schema that the config layers follow.
+- Plugin split worth copying: compaction, spill, session persistence, token meter, approval as separate plugins.

@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# tools/have <keyword>... — is it already there, or is a place kept for it?
+# Run before building anything. Looks in the registry, the reuse list, and the code.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+[ $# -gt 0 ] || { echo "usage: tools/have <keyword>..." >&2; exit 2; }
+pattern=$(IFS='|'; echo "$*")
+found=1
+
+echo "== contracts/registry.toml =="
+awk -v pat="$pattern" '
+  BEGIN { IGNORECASE = 1; RS = ""; }
+  /^\[\[/ && $0 ~ pat { print; print ""; n++ }
+  END { if (!n) print "(nothing)"; exit !n }
+' contracts/registry.toml && found=0
+
+echo "== docs/REUSE.md (code in the other projects) =="
+grep -n -i -E "$pattern" docs/REUSE.md && found=0 || echo "(nothing)"
+
+echo "== code =="
+grep -r -n -i -E "$pattern" --include='*.rs' --include='*.ts' --include='*.svelte' --include='*.kt' --include='*.py' \
+  crates plugins ui src-tauri sidecars 2>/dev/null | grep -v '/target/' | head -40 && found=0 || echo "(nothing)"
+
+exit $found
