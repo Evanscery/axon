@@ -50,3 +50,8 @@ pub fn now_ms() -> i64 {
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0)
 }
+
+/// A new unique id that sorts by creation time (ULID).
+pub fn new_id() -> String {
+    ulid::Ulid::new().to_string()
+}

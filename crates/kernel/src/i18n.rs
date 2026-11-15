@@ -14,6 +14,7 @@ pub const FALLBACK_LOCALE: &str = "en";
 pub struct I18n {
     bundles: RwLock<HashMap<String, FluentBundle<FluentResource>>>,
     locale: RwLock<String>,
+    loaded: std::sync::Mutex<std::collections::HashSet<String>>,
 }
 
 impl Default for I18n {
@@ -21,6 +22,7 @@ impl Default for I18n {
         I18n {
             bundles: RwLock::new(HashMap::new()),
             locale: RwLock::new(FALLBACK_LOCALE.to_string()),
+            loaded: Default::default(),
         }
     }
 }
@@ -49,6 +51,18 @@ impl I18n {
         bundle
             .add_resource(resource)
             .map_err(|errs| Error::Config(format!("messages for {locale}: {errs:?}")))
+    }
+
+    /// Adds a plugin's messages, once: starting the plugin again adds nothing.
+    /// `files` pairs a locale with the text of its `.ftl` file.
+    pub fn load(&self, tag: &str, files: &[(&str, &str)]) -> Result<()> {
+        if !self.loaded.lock().unwrap().insert(tag.to_string()) {
+            return Ok(());
+        }
+        for (locale, ftl) in files {
+            self.add(locale, ftl)?;
+        }
+        Ok(())
     }
 
     pub fn locales(&self) -> Vec<String> {
