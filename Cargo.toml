@@ -1,7 +1,7 @@
 [workspace]
-members = ["crates/kernel", "crates/contracts", "crates/testkit", "crates/devserver", "crates/host", "plugins/*", "src-tauri"]
+members = ["crates/kernel", "crates/contracts", "crates/testkit", "crates/devserver", "crates/host", "crates/accept", "plugins/*", "src-tauri"]
 # The shell needs a platform webview to build; everything else builds and tests anywhere.
-default-members = ["crates/kernel", "crates/contracts", "crates/testkit", "crates/devserver", "crates/host", "plugins/*"]
+default-members = ["crates/kernel", "crates/contracts", "crates/testkit", "crates/devserver", "crates/host", "crates/accept", "plugins/*"]
 resolver = "2"
 
 [workspace.package]
