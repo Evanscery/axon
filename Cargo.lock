@@ -127,6 +127,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "axon-judge"
+version = "0.1.0"
+dependencies = [
+ "axon-contracts",
+ "axon-kernel",
+ "axon-testkit",
+ "reqwest",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "axon-kernel"
 version = "0.1.0"
 dependencies = [
