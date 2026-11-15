@@ -14,6 +14,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "axon-contracts"
+version = "0.1.0"
+dependencies = [
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "axon-devserver"
 version = "0.1.0"
 dependencies = [
@@ -36,6 +45,32 @@ dependencies = [
  "tracing",
  "ulid",
  "unic-langid",
+]
+
+[[package]]
+name = "axon-testkit"
+version = "0.1.0"
+dependencies = [
+ "axon-contracts",
+ "axon-kernel",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "axon-wake"
+version = "0.1.0"
+dependencies = [
+ "axon-contracts",
+ "axon-kernel",
+ "axon-testkit",
+ "rusqlite",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
