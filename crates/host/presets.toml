@@ -1,0 +1,50 @@
+# Model services the setup wizard offers. Data, not code: to follow a provider's new
+# model, change the name here.
+#
+# main  — chat, wake-up runs, reflection
+# light — compaction, and the judge when it is a general model
+# judge — "jev": the provider serves the Jev judge model with the same key;
+#         "model": the light model answers the judge's questions
+
+[[provider]]
+id = "deepseek"
+label = "DeepSeek"
+keys = "https://platform.deepseek.com/api_keys"
+main = "deepseek-chat"
+light = "deepseek-chat"
+judge = "model"
+
+[[provider]]
+id = "anthropic"
+label = "Claude"
+keys = "https://console.anthropic.com/settings/keys"
+main = "claude-opus-5-5"
+light = "claude-haiku-5-5"
+judge = "model"
+
+[[provider]]
+id = "gemini"
+label = "Gemini"
+keys = "https://aistudio.google.com/apikey"
+main = "gemini-3.6-flash"
+light = "gemini-3.5-flash-lite"
+judge = "model"
+
+[[provider]]
+id = "openrouter"
+label = "OpenRouter"
+keys = "https://openrouter.ai/keys"
+main = "google/gemini-3.6-flash"
+light = "google/gemini-3.5-flash-lite"
+judge = "jev"
+jev_base_url = "https://openrouter.ai/api"
+jev_model = "typesafe/jev-1.13"
+
+# The user's own OpenAI-compatible server; the wizard asks for its address and model.
+[[provider]]
+id = "own"
+label = ""
+keys = ""
+main = ""
+light = ""
+judge = "model"

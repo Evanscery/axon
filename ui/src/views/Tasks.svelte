@@ -1,0 +1,133 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import { app, attempt } from "../lib/app.svelte";
+  import { call, onEvent } from "../lib/host";
+  import { t, time } from "../lib/i18n.svelte";
+
+  type When = { at: string } | { cron: string } | { every: number } | { in: number };
+  interface Task { id: string; title: string; when: When; prompt: string; paused: boolean; by: string; next?: number; call?: unknown }
+
+  let tasks = $state<Task[]>([]);
+  let loaded = $state(false);
+  let adding = $state(false);
+  let form = $state({ title: "", kind: "at", at: "", every: 60, cron: "0 8 * * 1-5", prompt: "" });
+
+  async function load() {
+    tasks = (await attempt(() => call<Task[]>("schedule.list"))) ?? [];
+    loaded = true;
+  }
+
+  onMount(() => {
+    void load();
+    return onEvent((e) => {
+      if (e.topic === "schedule.fired") void load();
+    });
+  });
+
+  function rhythm(when: When): string {
+    if ("at" in when) return t("tasks-once");
+    if ("every" in when) return t("tasks-every", { n: when.every });
+    if ("cron" in when) return t("tasks-cron", { cron: when.cron });
+    return "";
+  }
+
+  async function add(e: SubmitEvent) {
+    e.preventDefault();
+    const when: When = form.kind === "at" ? { at: form.at } : form.kind === "every" ? { every: Number(form.every) } : { cron: form.cron };
+    const ok = await attempt(() => call("schedule.add", { title: form.title, when, prompt: form.prompt }));
+    if (!ok) return;
+    form.title = form.prompt = "";
+    adding = false;
+    await load();
+  }
+
+  async function pause(task: Task) {
+    // A one-shot task keeps its time; the others are rescheduled from now.
+    await attempt(() => call("schedule.add", { ...task, next: undefined, paused: !task.paused }));
+    await load();
+  }
+
+  async function remove(task: Task) {
+    await attempt(() => call("schedule.remove", { id: task.id }));
+    await load();
+  }
+</script>
+
+<div class="view">
+  <header class="spread">
+    <h1>{t("tasks-title")}</h1>
+    {#if !adding}<button class="btn primary" onclick={() => (adding = true)}>{t("tasks-add")}</button>{/if}
+  </header>
+
+  {#if adding}
+    <form class="sheet" onsubmit={add}>
+      <label class="field">
+        <span>{t("tasks-name")}</span>
+        <input type="text" bind:value={form.title} required />
+      </label>
+      <label class="field">
+        <span>{t("tasks-what")}</span>
+        <textarea bind:value={form.prompt} required placeholder={t("tasks-what-example")}></textarea>
+        <small>{t("tasks-what-note")}</small>
+      </label>
+      <div class="when">
+        <label class="field">
+          <span>{t("tasks-when")}</span>
+          <select bind:value={form.kind}>
+            <option value="at">{t("tasks-kind-at")}</option>
+            <option value="every">{t("tasks-kind-every")}</option>
+            <option value="cron">{t("tasks-kind-cron")}</option>
+          </select>
+        </label>
+        {#if form.kind === "at"}
+          <label class="field"><span>{t("tasks-at")}</span><input type="datetime-local" bind:value={form.at} required /></label>
+        {:else if form.kind === "every"}
+          <label class="field"><span>{t("tasks-minutes")}</span><input type="number" min="1" bind:value={form.every} required /></label>
+        {:else}
+          <label class="field"><span>{t("tasks-pattern")}</span><input type="text" bind:value={form.cron} required spellcheck="false" /></label>
+        {/if}
+      </div>
+      {#if form.kind === "cron"}<p class="small muted">{t("tasks-pattern-note")}</p>{/if}
+      <div class="row">
+        <button class="btn primary">{t("tasks-save")}</button>
+        <button type="button" class="btn quiet" onclick={() => (adding = false)}>{t("cancel")}</button>
+      </div>
+    </form>
+  {/if}
+
+  {#if loaded && tasks.length === 0 && !adding}
+    <p class="muted empty">{t("tasks-empty")}</p>
+  {/if}
+  <ul>
+    {#each tasks as task (task.id)}
+      <li class:paused={task.paused}>
+        <div class="spread">
+          <h2>{task.title}</h2>
+          <span class="small muted next">
+            {#if task.paused}{t("tasks-paused")}{:else if task.next}{t("tasks-next", { time: time(task.next) })}{/if}
+          </span>
+        </div>
+        <p class="small muted">{rhythm(task.when)}{task.by !== "user" ? t("tasks-by-assistant") : ""}</p>
+        {#if task.prompt}<p class="prompt">{task.prompt}</p>{/if}
+        <div class="row">
+          <button class="btn quiet" onclick={() => pause(task)}>{task.paused ? t("tasks-resume") : t("tasks-pause")}</button>
+          <button class="btn quiet danger" onclick={() => remove(task)}>{t("remove")}</button>
+        </div>
+      </li>
+    {/each}
+  </ul>
+</div>
+
+<style>
+  .view { width: min(100% - 2.5rem, var(--column)); margin: 0 auto; padding: 2rem 0 4rem; display: grid; gap: 1.5rem; align-content: start; }
+  .empty { max-width: 32rem; }
+  .when { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; }
+  ul { list-style: none; margin: 0; padding: 0; display: grid; }
+  li { display: grid; gap: 0.25rem; padding: 1rem 0; border-top: 1px solid var(--line); }
+  li:last-child { border-bottom: 1px solid var(--line); }
+  li.paused h2, li.paused .prompt { color: var(--muted); }
+  .next { white-space: nowrap; }
+  .prompt { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-m); }
+  li .row { margin-inline: -0.5rem; gap: 0; }
+  @media (max-width: 30rem) { .when { grid-template-columns: 1fr; } }
+</style>

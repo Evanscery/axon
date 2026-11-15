@@ -58,7 +58,8 @@ impl Zone {
     /// The first time after `after` that the expression matches.
     pub fn next_cron(&self, cron: &Cron, after: i64) -> Option<i64> {
         fn next<Z: TimeZone>(cron: &Cron, from: Option<DateTime<Z>>) -> Option<i64> {
-            cron.find_next_occurrence(&from?, false).ok().map(|d| d.timestamp_millis())
+            // Whole seconds: the search keeps the fraction of the time it started from.
+            cron.find_next_occurrence(&from?, false).ok().map(|d| d.timestamp() * 1000)
         }
         match self {
             Zone::Local => next(cron, Local.timestamp_millis_opt(after).single()),
@@ -101,6 +102,7 @@ mod tests {
         // Exactly on a match, the next one is the day after.
         let monday = z.parse_at("2026-11-16T08:00").unwrap();
         assert_eq!(z.show(z.next_cron(&c, monday).unwrap()), "2026-11-17T08:00");
+        assert_eq!(z.next_cron(&c, monday + 446), z.next_cron(&c, monday));
         assert!(cron("every morning").is_err());
     }
 

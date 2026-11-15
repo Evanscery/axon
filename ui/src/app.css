@@ -1,0 +1,109 @@
+/* Axon. The palette is a stained nerve section: cool fog for tissue, cresyl violet for
+   what the assistant touched, raspberry for what fired. */
+:root {
+  --fog: #f4f3f7;
+  --paper: #ffffff;
+  --ink: #1d1a26;
+  --muted: #6f6a7d;
+  --line: #e2dfea;
+  --stain: #6a3fb5;
+  --stain-soft: #eee8f8;
+  --spike: #c4265a;
+  --spike-soft: #fbe9ef;
+
+  --text-s: 0.8125rem;
+  --text-m: 0.9375rem;
+  --text-l: 1.0625rem;
+  --text-xl: 1.375rem;
+  --text-xxl: 1.75rem;
+  --radius: 10px;
+  --column: 42rem;
+
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, "Noto Sans", sans-serif;
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--ink);
+  background: var(--fog);
+  -webkit-text-size-adjust: 100%;
+}
+:root:lang(zh-CN) {
+  font-family: "Segoe UI Variable Text", "PingFang SC", "Microsoft YaHei UI", "Noto Sans CJK SC", "Noto Sans SC", system-ui, sans-serif;
+  line-height: 1.7;
+}
+:root:lang(ja) {
+  font-family: "Segoe UI Variable Text", "Hiragino Sans", "Yu Gothic UI", "Noto Sans CJK JP", "Noto Sans JP", system-ui, sans-serif;
+  line-height: 1.7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fog: #16141d;
+    --paper: #1f1c29;
+    --ink: #ece9f4;
+    --muted: #9a94ab;
+    --line: #2e2a3b;
+    --stain: #b598f5;
+    --stain-soft: #2b2440;
+    --spike: #f06c94;
+    --spike-soft: #3a1f2b;
+  }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--fog); overflow: hidden; }
+#app { height: 100%; }
+
+h1, h2, h3, p { margin: 0; }
+h1 { font-size: var(--text-xxl); font-weight: 650; letter-spacing: -0.02em; line-height: 1.2; }
+h2 { font-size: var(--text-l); font-weight: 650; line-height: 1.3; }
+h3 { font-size: var(--text-m); font-weight: 650; }
+:lang(zh-CN) :is(h1, h2), :lang(ja) :is(h1, h2) { letter-spacing: 0; }
+
+a { color: var(--stain); text-underline-offset: 0.2em; }
+.muted { color: var(--muted); }
+.small { font-size: var(--text-s); }
+
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--stain); outline-offset: 2px; }
+
+.btn {
+  border: 1px solid var(--line);
+  background: var(--paper);
+  border-radius: 8px;
+  padding: 0.45rem 0.9rem;
+  font-size: var(--text-m);
+  line-height: 1.3;
+}
+.btn:hover { border-color: var(--stain); }
+.btn:disabled { opacity: 0.5; cursor: default; }
+.btn.primary { background: var(--stain); border-color: var(--stain); color: var(--paper); font-weight: 600; }
+.btn.quiet { border-color: transparent; background: none; color: var(--muted); padding-inline: 0.5rem; }
+.btn.quiet:hover { color: var(--ink); }
+.btn.danger:hover { border-color: var(--spike); color: var(--spike); }
+
+.field { display: grid; gap: 0.3rem; }
+.field > span { font-size: var(--text-s); font-weight: 600; }
+.field > small { color: var(--muted); font-size: var(--text-s); }
+input[type="text"], input[type="password"], input[type="email"], input[type="number"], input[type="datetime-local"],
+select, textarea {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  padding: 0.5rem 0.65rem;
+}
+textarea { resize: vertical; min-height: 4.5rem; line-height: 1.5; }
+input:hover, select:hover, textarea:hover { border-color: var(--muted); }
+
+.stack { display: grid; gap: 1rem; }
+.row { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; }
+.spread { display: flex; gap: 1rem; align-items: baseline; justify-content: space-between; }
+
+/* A settings group: a title, then its fields on paper. */
+.group { display: grid; gap: 0.6rem; }
+.sheet { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem 1.1rem; display: grid; gap: 1rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
