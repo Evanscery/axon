@@ -32,6 +32,11 @@ status = "implemented"
 id = "echo.said"
 owner = "echo"
 status = "implemented"
+[[stream]]
+id = "echo.bytes"
+owner = "echo"
+status = "implemented"
+
 [[topic]]
 id = "kernel.started"
 owner = "kernel"
@@ -80,6 +85,7 @@ impl Plugin for Echo {
             provides: vec!["echo.say".into()],
             emits: vec!["echo.said".into()],
             requires: vec!["cloudy.ask".into()],
+            streams: vec!["echo.bytes".into()],
             config_schema: serde_json::to_value(schemars::schema_for!(EchoConfig)).unwrap(),
             ..Default::default()
         }
@@ -89,6 +95,16 @@ impl Plugin for Echo {
         let cfg: EchoConfig = ctx.config_as()?;
         let prefix = cfg.prefix;
         let inner = ctx.clone();
+        // Whatever arrives on the stream comes back reversed.
+        let mut end = ctx.open_stream("echo.bytes", "1", 4)?;
+        tokio::spawn(async move {
+            while let Some(mut frame) = end.rx.recv().await {
+                frame.reverse();
+                if end.tx.send(frame).await.is_err() {
+                    break;
+                }
+            }
+        });
         ctx.provide(FnCapability::new(
             "echo.say",
             "Says the text back.",
@@ -126,11 +142,25 @@ impl Plugin for Cloudy {
         }
     }
     async fn start(&self, ctx: Ctx) -> Result<()> {
-        ctx.provide(FnCapability::new(
-            "cloudy.ask",
-            "Asks.",
-            |_: Value, _cx| async { Ok(json!("ok")) },
-        ))
+        let inner = ctx.clone();
+        ctx.provide(FnCapability::new("cloudy.ask", "Asks.", move |args: Value, _cx| {
+            let ctx = inner.clone();
+            async move {
+                // With `stream`, sends the bytes down echo's stream and returns the answer.
+                let Some(bytes) = args.get("stream").and_then(Value::as_str) else {
+                    return Ok(json!("ok"));
+                };
+                if ctx.open_stream("echo.bytes", "2", 4).is_ok() {
+                    return Ok(json!("opened a stream that belongs to echo"));
+                }
+                let Some(mut end) = ctx.take_stream("echo.bytes", "1") else {
+                    return Ok(json!("taken"));
+                };
+                end.tx.send(bytes.as_bytes().to_vec()).await.map_err(Error::plugin)?;
+                let back = end.rx.recv().await.unwrap_or_default();
+                Ok(json!(String::from_utf8_lossy(&back)))
+            }
+        }))
     }
 }
 
@@ -207,6 +237,15 @@ async fn starts_plugins_and_routes_calls_and_events() {
 
     k.stop().await;
     assert!(k.capabilities().is_empty());
+}
+
+#[tokio::test]
+async fn a_stream_carries_bytes_between_two_plugins_and_has_two_ends() {
+    let k = kernel();
+    k.start(&[layer(LAYER_DEFAULT, BASE)]).await.unwrap();
+    let ask = || k.invoke("cloudy.ask", json!({ "stream": "abc" }), "test");
+    assert_eq!(ask().await.unwrap(), json!("cba"));
+    assert_eq!(ask().await.unwrap(), json!("taken"), "the far end is taken once");
 }
 
 #[tokio::test]

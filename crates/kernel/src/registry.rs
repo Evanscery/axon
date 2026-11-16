@@ -43,6 +43,8 @@ pub struct Registry {
     pub capability: Vec<Row>,
     #[serde(default)]
     pub topic: Vec<Row>,
+    #[serde(default)]
+    pub stream: Vec<Row>,
 }
 
 impl Registry {
@@ -72,7 +74,11 @@ impl Registry {
                 problems.push(format!("plugin {} is listed twice", p.name));
             }
         }
-        for (kind, rows) in [("capability", &self.capability), ("topic", &self.topic)] {
+        for (kind, rows) in [
+            ("capability", &self.capability),
+            ("topic", &self.topic),
+            ("stream", &self.stream),
+        ] {
             let mut ids = std::collections::BTreeSet::new();
             for r in rows {
                 if !ids.insert(r.id.as_str()) {
@@ -98,6 +104,7 @@ impl Registry {
         for (kind, declared, rows) in [
             ("capability", &m.provides, &self.capability),
             ("topic", &m.emits, &self.topic),
+            ("stream", &m.streams, &self.stream),
         ] {
             for id in declared {
                 match rows.iter().find(|r| &r.id == id) {

@@ -270,6 +270,7 @@ fn kernel(store: axon_kernel::Store, secrets: Arc<dyn SecretStore>, settings: Ar
         .plugin(axon_wake::Wake::default)
         .plugin(axon_mail_imap::MailImap::default)
         .plugin(axon_reflect::Reflect::default)
+        .plugin(axon_sip::Sip::default)
         .build()
 }
 
