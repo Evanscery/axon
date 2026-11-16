@@ -1,4 +1,21 @@
 #!/usr/bin/env bash
-# cargo at low priority, one job: the dev box is small and shared.
+# cargo at low priority, one job, inside a memory limit: the dev box is small (2 cores,
+# 3.8 GB) and shared with live services. If the build needs more than the limit, the
+# build is killed, not the machine's other work.
 #   tools/cargo-nice test -p axon-wake
-exec env CARGO_BUILD_JOBS=1 nice -n 19 ionice -c3 cargo "$@"
+#   AXON_BUILD_MEM=1800M tools/cargo-nice build -p axon-host     # raise only with free -m in view
+#
+# One heavy job at a time: never start this while another build, Gradle or a browser runs.
+# Android and Windows apps are built by CI (.github/workflows/build.yml), not here.
+set -euo pipefail
+limit="${AXON_BUILD_MEM:-1400M}"
+if pgrep -x rustc >/dev/null || pgrep -f GradleDaemon >/dev/null; then
+  echo "cargo-nice: another build is running; one heavy job at a time" >&2
+  exit 75
+fi
+run=(env CARGO_BUILD_JOBS=1 CARGO_INCREMENTAL=0 nice -n 19 ionice -c3 cargo "$@")
+if systemd-run --user --scope -q true 2>/dev/null; then
+  exec systemd-run --user --scope -q -p MemoryMax="$limit" -p MemorySwapMax=0 "${run[@]}"
+fi
+echo "cargo-nice: no systemd user scope here, running without a memory limit" >&2
+exec "${run[@]}"
