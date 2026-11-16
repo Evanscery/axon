@@ -58,6 +58,8 @@ impl Default for AgentConfig {
                 "skills.read",
                 "skills.write",
                 "call.place",
+                "call.list",
+                "call.read",
                 "mcp.*",
             ]),
             deny: BTreeMap::from(

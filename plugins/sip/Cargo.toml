@@ -1,0 +1,27 @@
+[package]
+name = "axon-sip"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Phone line: a SIP account whose calls become call.* events and a stream of audio frames"
+
+[dependencies]
+axon-kernel.workspace = true
+axon-contracts.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+schemars.workspace = true
+tokio = { workspace = true, features = ["net"] }
+tracing.workspace = true
+rusqlite = { version = "0.42", features = ["bundled"] }
+# Signalling only, over UDP and TCP. TLS would have to come with SRTP to mean anything;
+# both are left for later (registry: sip).
+rsipstack = { version = "0.8", default-features = false, features = ["platform-tokio"] }
+tokio-util = { version = "0.7", default-features = false }
+sdp-types = "0.3"
+rtp-rs = "0.6"
+audio-codec = { version = "0.4", default-features = false, features = ["std"] }
+
+[dev-dependencies]
+axon-testkit.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time", "net"] }

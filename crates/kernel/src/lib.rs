@@ -7,6 +7,9 @@
 //! * capability calls through [`capability::Capabilities`] — the same shape as an MCP
 //!   `tools/call`, so an internal tool, an MCP tool and an agent tool are one thing.
 //!
+//! The one thing that is not JSON is a [`stream`] of bytes between two plugins (the audio
+//! of a call), opened and taken by name like everything else.
+//!
 //! Plugins never depend on each other's code. What may exist is listed in
 //! `contracts/registry.toml`; the kernel refuses to start a plugin that provides
 //! something the registry does not know.
@@ -23,6 +26,7 @@ pub mod privacy;
 pub mod registry;
 pub mod secrets;
 pub mod store;
+pub mod stream;
 
 pub use bus::{Bus, Subscription};
 pub use capability::{CallCx, CapSpec, Capabilities, Capability};
@@ -36,6 +40,7 @@ pub use privacy::PrivacyMode;
 pub use registry::Registry;
 pub use secrets::{FileSecrets, MemorySecrets, Secret, SecretStore};
 pub use store::Store;
+pub use stream::End;
 
 pub use async_trait::async_trait;
 pub use fluent_bundle::FluentValue;

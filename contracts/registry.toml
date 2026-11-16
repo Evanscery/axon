@@ -100,8 +100,8 @@ note = "the settings door, part of the host: lets plugins read an entry and chan
 
 [[plugin]]
 name = "sip"
-status = "planned"
-note = "SIP user agent (rsipstack), both platforms: a call becomes a PCM frame stream + call.* events"
+status = "implemented"
+note = "phone line, both platforms: SIP account over UDP (rsipstack), G.711 over RTP. Owns every call.* name and the record of calls; a connected call becomes the stream call.audio. Emergency numbers refused; calls the model asks for wait for the user. TCP, TLS + SRTP, DTMF and transfer: place kept here"
 
 [[plugin]]
 name = "call-pipecat"
@@ -217,10 +217,28 @@ status = "implemented"
 note = "Item"
 
 [[topic]]
+id = "call.line"
+owner = "sip"
+status = "implemented"
+note = "LineState: registered, offline, refused"
+
+[[topic]]
+id = "call.state"
+owner = "sip"
+status = "implemented"
+note = "Call: recorded or changed state (waiting, dialing, ringing, talking, ended)"
+
+[[topic]]
+id = "call.started"
+owner = "sip"
+status = "implemented"
+note = "Call: connected, stream call.audio:<id> is open for the voice plugin"
+
+[[topic]]
 id = "call.ended"
 owner = "sip"
-status = "planned"
-note = "Item (the call's transcript)"
+status = "implemented"
+note = "Item (kind call, text = what was said, meta = Call): a connected call is over; a wake source"
 
 [[topic]]
 id = "mail.state"
@@ -560,3 +578,72 @@ id = "reflect.status"
 owner = "reflect"
 status = "implemented"
 note = "-> Status; last pass, pending count, review mode"
+
+[[capability]]
+id = "call.lines"
+owner = "sip"
+status = "implemented"
+note = "{} -> Vec<LineState>"
+
+[[capability]]
+id = "call.place"
+owner = "sip"
+status = "implemented"
+note = "Place{number, goal, language} -> Call; model tool. Waits for call.dial unless the user asked themselves"
+
+[[capability]]
+id = "call.dial"
+owner = "sip"
+status = "implemented"
+note = "Ref -> Call; the user's confirmation, not a model tool"
+
+[[capability]]
+id = "call.answer"
+owner = "sip"
+status = "implemented"
+note = "Ref -> Call: answer a ringing incoming call"
+
+[[capability]]
+id = "call.hangup"
+owner = "sip"
+status = "implemented"
+note = "Ref -> Call: drop, decline or hang up"
+
+[[capability]]
+id = "call.list"
+owner = "sip"
+status = "implemented"
+note = "List -> Vec<Call>; model tool"
+
+[[capability]]
+id = "call.read"
+owner = "sip"
+status = "implemented"
+note = "Ref -> Record (the call and what was said); model tool"
+
+[[capability]]
+id = "call.note"
+owner = "sip"
+status = "implemented"
+note = "Line -> {}: the voice plugin reports one thing said"
+
+[[capability]]
+id = "call.voice"
+owner = "sip"
+status = "implemented"
+note = "Voice{ready, error} -> {}: the voice plugin says whether it can take calls"
+
+[[capability]]
+id = "call.dtmf"
+owner = "sip"
+status = "reserved"
+note = "press keys in a call (RFC 4733 telephone-event), for phone menus"
+
+# ── Streams ──────────────────────────────────────────────────────────────────────────
+# Bytes between two plugins (kernel: Ctx::open_stream / take_stream). Same rule as above.
+
+[[stream]]
+id = "call.audio"
+owner = "sip"
+status = "implemented"
+note = "id = call id; 20 ms frames of 16-bit LE mono PCM at 8 kHz, both ways"

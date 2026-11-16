@@ -5,6 +5,7 @@ use crate::error::{Error, Result};
 use crate::i18n::I18n;
 use crate::privacy::PrivacyMode;
 use crate::store::Store;
+use crate::stream::{End, Streams};
 use async_trait::async_trait;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -63,6 +64,9 @@ pub struct Manifest {
     /// how to degrade.
     #[serde(default)]
     pub requires: Vec<String>,
+    /// Byte streams it may open. Same rule.
+    #[serde(default)]
+    pub streams: Vec<String>,
     /// The furthest this plugin can send data, whatever its config.
     #[serde(default)]
     pub egress: Egress,
@@ -106,6 +110,7 @@ pub struct Ctx {
     pub(crate) manifest: Arc<Manifest>,
     pub(crate) bus: Bus,
     pub(crate) caps: Arc<Capabilities>,
+    pub(crate) streams: Arc<Streams>,
 }
 
 impl Ctx {
@@ -192,6 +197,25 @@ impl Ctx {
             corr: corr.map(str::to_string),
         };
         self.caps.invoke(capability, args, &cx).await
+    }
+
+    /// Opens the byte stream `<name>:<id>` and returns this plugin's end of it; `name`
+    /// must be in the manifest's `streams`. Another plugin takes the far end with
+    /// [`Ctx::take_stream`], usually after an event that carries the id.
+    pub fn open_stream(&self, name: &str, id: &str, capacity: usize) -> Result<End> {
+        if !self.manifest.streams.iter().any(|s| s == name) {
+            return Err(Error::Contract(format!(
+                "{} opens the stream {name}, which its manifest does not list under streams",
+                self.manifest.name
+            )));
+        }
+        self.streams.open(name, id, capacity)
+    }
+
+    /// The far end of a stream another plugin opened. `None` when there is no such stream
+    /// or its far end was taken already: a stream has two ends.
+    pub fn take_stream(&self, name: &str, id: &str) -> Option<End> {
+        self.streams.take(name, id)
     }
 
     /// `(owner, spec)` of every capability currently provided, for the agent's tool list.

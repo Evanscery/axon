@@ -113,6 +113,7 @@ impl KernelBuilder {
         Ok(Kernel {
             bus: Bus::default(),
             caps: Arc::new(Capabilities::default()),
+            streams: Arc::new(crate::stream::Streams::default()),
             store,
             i18n: self.i18n,
             secrets: self.secrets,
@@ -135,6 +136,7 @@ struct State {
 pub struct Kernel {
     bus: Bus,
     caps: Arc<Capabilities>,
+    streams: Arc<crate::stream::Streams>,
     store: Store,
     i18n: Arc<I18n>,
     secrets: Arc<dyn SecretStore>,
@@ -231,6 +233,7 @@ impl Kernel {
                 manifest: manifest.clone(),
                 bus: self.bus.clone(),
                 caps: self.caps.clone(),
+                streams: self.streams.clone(),
             };
             match plugin.start(ctx(&entry.config)).await {
                 Ok(()) => {

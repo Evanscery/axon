@@ -85,3 +85,9 @@ name = "mail-imap"
 [[entry]]
 id = "reflect"
 name = "reflect"
+
+# Phone line: off until an account is entered. Calls the assistant wants to make wait
+# for the user; a voice plugin does the talking.
+[[entry]]
+id = "sip"
+name = "sip"
