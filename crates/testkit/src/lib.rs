@@ -9,7 +9,7 @@ use axon_contracts::judge::{self, Answer, JudgeRequest, JudgeResponse};
 use axon_contracts::models::{self, ChatRequest, ChatResponse, Message, RoleInfo, Stop, ToolCall};
 use axon_contracts::{notify, Usage};
 use axon_kernel::capability::FnCapability;
-use axon_kernel::{async_trait, Ctx, Manifest, Plugin, Registry, Result};
+use axon_kernel::{async_trait, Ctx, Manifest, Plugin, Registry, Result, Value};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
@@ -109,6 +109,9 @@ pub struct Scripted {
     pub tokens: u64,
     /// Fail the run with this error.
     pub error: Option<String>,
+    /// Capabilities the run calls, in order, as the model would (the callee sees the
+    /// caller `agent:<kind>:<run>`). Each becomes a step with its result or error.
+    pub calls: Vec<(String, Value)>,
 }
 
 type AgentScript = dyn Fn(&RunRequest) -> Scripted + Send + Sync;
@@ -118,6 +121,8 @@ type AgentScript = dyn Fn(&RunRequest) -> Scripted + Send + Sync;
 pub struct FakeAgent {
     script: Arc<AgentScript>,
     pub requests: Arc<Mutex<Vec<RunRequest>>>,
+    /// What `agent.transcript` answers, for any session.
+    pub transcript: Arc<Mutex<Vec<Message>>>,
 }
 
 impl FakeAgent {
@@ -125,7 +130,14 @@ impl FakeAgent {
         FakeAgent {
             script: Arc::new(script),
             requests: Default::default(),
+            transcript: Default::default(),
         }
+    }
+
+    /// The conversation every session is said to hold.
+    pub fn saying(self, messages: Vec<Message>) -> Self {
+        *self.transcript.lock().unwrap() = messages;
+        self
     }
 
     pub fn runs(&self) -> Vec<RunRequest> {
@@ -139,18 +151,29 @@ impl Plugin for FakeAgent {
         Manifest {
             name: "agent".into(),
             version: "fake".into(),
-            provides: vec![agent::RUN.into()],
+            provides: vec![agent::RUN.into(), agent::TRANSCRIPT.into()],
             ..Default::default()
         }
     }
 
     async fn start(&self, ctx: Ctx) -> Result<()> {
+        let said = self.transcript.clone();
+        ctx.provide(FnCapability::new(
+            agent::TRANSCRIPT,
+            "Scripted transcript.",
+            move |_: Value, _cx| {
+                let said = said.lock().unwrap().clone();
+                async move { Ok(serde_json::to_value(said)?) }
+            },
+        ))?;
         let this = self.clone();
+        let caller = ctx.clone();
         ctx.provide(FnCapability::new(
             agent::RUN,
             "Scripted agent.",
             move |req: RunRequest, _cx| {
                 let this = this.clone();
+                let ctx = caller.clone();
                 async move {
                     let n = {
                         let mut reqs = this.requests.lock().unwrap();
@@ -158,7 +181,7 @@ impl Plugin for FakeAgent {
                         reqs.len()
                     };
                     let s = (this.script)(&req);
-                    let steps = if s.notifies {
+                    let mut steps = if s.notifies {
                         vec![RunStep {
                             name: notify::SEND.into(),
                             ok: true,
@@ -167,8 +190,22 @@ impl Plugin for FakeAgent {
                     } else {
                         Vec::new()
                     };
+                    let run = format!("run{n}");
+                    let sub = format!("{}:{run}", req.kind.as_str());
+                    for (capability, arguments) in &s.calls {
+                        let result = ctx.invoke_as(capability, arguments.clone(), &sub, Some(&run)).await;
+                        steps.push(RunStep {
+                            name: capability.clone(),
+                            arguments: arguments.clone(),
+                            ok: result.is_ok(),
+                            preview: match result {
+                                Ok(v) => v.to_string(),
+                                Err(e) => e.to_string(),
+                            },
+                        });
+                    }
                     Ok(serde_json::to_value(RunResult {
-                        run: format!("run{n}"),
+                        run,
                         session: format!("s{n}"),
                         kind: req.kind,
                         text: s.text,
@@ -315,5 +352,88 @@ impl Plugin for FakeModel {
                 .collect();
             Ok(serde_json::to_value(roles)?)
         }))
+    }
+}
+
+type StubFn = dyn Fn(Value, &str) -> Result<Value> + Send + Sync;
+
+/// A stand-in for any plugin: takes its name, answers the capabilities it is given
+/// from closures (arguments, caller) and records every call.
+#[derive(Clone)]
+pub struct Stub {
+    name: String,
+    caps: Vec<(String, Arc<StubFn>)>,
+    calls: Arc<Mutex<Vec<(String, Value, String)>>>,
+}
+
+impl Stub {
+    pub fn new(name: &str) -> Self {
+        Stub {
+            name: name.to_string(),
+            caps: Vec::new(),
+            calls: Default::default(),
+        }
+    }
+
+    pub fn on(
+        mut self,
+        capability: &str,
+        f: impl Fn(Value, &str) -> Result<Value> + Send + Sync + 'static,
+    ) -> Self {
+        self.caps.push((capability.to_string(), Arc::new(f)));
+        self
+    }
+
+    /// The arguments of every call of `capability`, in order.
+    pub fn calls(&self, capability: &str) -> Vec<Value> {
+        self.calls
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(c, _, _)| c == capability)
+            .map(|(_, args, _)| args.clone())
+            .collect()
+    }
+
+    /// Who called `capability`, in order.
+    pub fn callers(&self, capability: &str) -> Vec<String> {
+        self.calls
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(c, _, _)| c == capability)
+            .map(|(_, _, caller)| caller.clone())
+            .collect()
+    }
+}
+
+#[async_trait]
+impl Plugin for Stub {
+    fn manifest(&self) -> Manifest {
+        Manifest {
+            name: self.name.clone(),
+            version: "stub".into(),
+            provides: self.caps.iter().map(|(c, _)| c.clone()).collect(),
+            ..Default::default()
+        }
+    }
+
+    async fn start(&self, ctx: Ctx) -> Result<()> {
+        for (capability, f) in &self.caps {
+            let (name, f, calls) = (capability.clone(), f.clone(), self.calls.clone());
+            ctx.provide(FnCapability::new(
+                capability,
+                "Stand-in.",
+                move |args: Value, cx| {
+                    calls
+                        .lock()
+                        .unwrap()
+                        .push((name.clone(), args.clone(), cx.caller.clone()));
+                    let result = f(args, &cx.caller);
+                    async move { result }
+                },
+            ))?;
+        }
+        Ok(())
     }
 }

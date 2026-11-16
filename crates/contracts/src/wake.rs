@@ -89,15 +89,19 @@ pub struct LevelState {
     pub pending: u32,
 }
 
-/// One attention level. The two thresholds are the granularity knob.
+/// One attention level. The two thresholds are the granularity knob. The assistant may
+/// tune the thresholds from the user's feedback; the daily budget is the user's alone.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Thresholds {
     /// Wake the model at once when P(now) is at least this.
+    #[schemars(extend("x-evolvable" = true))]
     pub immediate: f64,
     /// Otherwise keep the item for the next batch run when P(now) + P(later) is at
     /// least this. Below it the item is only stored.
+    #[schemars(extend("x-evolvable" = true))]
     pub batch: f64,
     /// Wake at once when a watch matches with at least this probability.
+    #[schemars(extend("x-evolvable" = true))]
     pub watch: f64,
     /// Minutes between batch runs.
     pub batch_minutes: u32,

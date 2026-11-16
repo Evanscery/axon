@@ -6,6 +6,8 @@
   import Setup from "./Setup.svelte";
   import MailAccounts from "./MailAccounts.svelte";
   import Memory from "./Memory.svelte";
+  import Skills from "./Skills.svelte";
+  import Evolution from "./Evolution.svelte";
   import SchemaForm from "./SchemaForm.svelte";
 
   const modes = ["cloud", "self-hosted", "on-device"] as const;
@@ -84,6 +86,20 @@
     <h2>{t("settings-memory")}</h2>
     <Memory />
   </section>
+
+  {#if plugin("skills")?.state === "started"}
+    <section class="group">
+      <h2>{t("settings-skills")}</h2>
+      <Skills />
+    </section>
+  {/if}
+
+  {#if plugin("reflect")?.state === "started"}
+    <section class="group">
+      <h2>{t("settings-evolution")}</h2>
+      <Evolution />
+    </section>
+  {/if}
 
   <section class="group">
     <h2>{t("settings-service")}</h2>

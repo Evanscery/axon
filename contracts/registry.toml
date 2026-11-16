@@ -85,13 +85,18 @@ note = "bounded user profile + experience notes, always in the prompt; the searc
 
 [[plugin]]
 name = "skills"
-status = "planned"
-note = "procedural memory as agentskills-format Markdown; index in the prompt, body on demand; create / patch"
+status = "implemented"
+note = "procedural memory in the agentskills format; index in the prompt, body on demand; save / patch / remove with undo; SKILL.md import and export"
 
 [[plugin]]
 name = "reflect"
-status = "planned"
-note = "self-evolution: statistics-only threshold calibration; batched reflection runs -> proposals into the evolved config layer, memory and skills; log with reason and evidence; undo"
+status = "implemented"
+note = "self-evolution: wake threshold and sender weights tuned by arithmetic over the user's reactions; objections and multi-step work saved up for one budgeted reflection run; every change is a proposal with reason and evidence, in a log, undoable; optional review first"
+
+[[plugin]]
+name = "config"
+status = "implemented"
+note = "the settings door, part of the host: lets plugins read an entry and change the learned layer, held to x-evolvable fields the user has not set"
 
 [[plugin]]
 name = "sip"
@@ -228,6 +233,18 @@ id = "memory.changed"
 owner = "memory"
 status = "implemented"
 note = "Changed"
+
+[[topic]]
+id = "skills.changed"
+owner = "skills"
+status = "implemented"
+note = "Changed; carries the version to revert to"
+
+[[topic]]
+id = "reflect.changed"
+owner = "reflect"
+status = "implemented"
+note = "Proposal; made, or its state changed"
 
 # ── Capabilities ─────────────────────────────────────────────────────────────────────
 # Types are in crates/contracts, one module per domain.
@@ -451,5 +468,95 @@ note = "SendArgs -> {discarded}"
 [[capability]]
 id = "skills.index"
 owner = "skills"
-status = "planned"
+status = "implemented"
 note = "SectionArgs -> Section; prompt section"
+
+[[capability]]
+id = "skills.read"
+owner = "skills"
+status = "implemented"
+note = "Named -> Skill; model tool"
+
+[[capability]]
+id = "skills.write"
+owner = "skills"
+status = "implemented"
+note = "Write -> Written; model tool: save, patch, remove"
+
+[[capability]]
+id = "skills.list"
+owner = "skills"
+status = "implemented"
+note = "-> Vec<Summary>"
+
+[[capability]]
+id = "skills.import"
+owner = "skills"
+status = "implemented"
+note = "File -> Written; the text of a SKILL.md"
+
+[[capability]]
+id = "skills.export"
+owner = "skills"
+status = "implemented"
+note = "Named -> File"
+
+[[capability]]
+id = "skills.enable"
+owner = "skills"
+status = "implemented"
+note = "Enable -> Summary; off keeps it out of the prompt"
+
+[[capability]]
+id = "skills.revert"
+owner = "skills"
+status = "implemented"
+note = "Revert -> Written; back to the state before a change"
+
+[[capability]]
+id = "config.get"
+owner = "config"
+status = "implemented"
+note = "Get -> Entry; merged config of an entry, where each value came from, and what was learned"
+
+[[capability]]
+id = "config.evolve"
+owner = "config"
+status = "implemented"
+note = "Evolve -> Vec<Outcome>; change the learned layer within its bounds; takes effect once no run is in progress"
+
+[[capability]]
+id = "reflect.propose"
+owner = "reflect"
+status = "implemented"
+note = "Propose -> Proposal; model tool, reflection runs only: one memory edit or one skill change, with reason and evidence"
+
+[[capability]]
+id = "reflect.log"
+owner = "reflect"
+status = "implemented"
+note = "LogQuery -> Vec<Proposal>, newest first"
+
+[[capability]]
+id = "reflect.decide"
+owner = "reflect"
+status = "implemented"
+note = "Decide -> Proposal; the user's yes or no to a pending proposal"
+
+[[capability]]
+id = "reflect.undo"
+owner = "reflect"
+status = "implemented"
+note = "Undo -> Proposal; take an applied proposal back"
+
+[[capability]]
+id = "reflect.run"
+owner = "reflect"
+status = "implemented"
+note = "Run -> Cycle; one pass now"
+
+[[capability]]
+id = "reflect.status"
+owner = "reflect"
+status = "implemented"
+note = "-> Status; last pass, pending count, review mode"

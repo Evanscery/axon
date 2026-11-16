@@ -16,7 +16,12 @@
 //! - `setup` `{provider, api_key, base_url?, main?, light?}` → `State`. The wizard's one
 //!   step: picks the models for every role from the preset of that provider.
 //! - `presets` → the providers the wizard offers.
+//!
+//! What the assistant learns about its own settings goes through the settings door
+//! ([`door`]): it is written to the learned layer at once and takes effect when the
+//! plugins are restarted, which the host does as soon as no run is in progress.
 
+mod door;
 mod presets;
 
 pub use presets::{Preset, PRESETS};
@@ -27,10 +32,12 @@ use axon_kernel::{
     json, Error, FileSecrets, Kernel, Layer, LoadReport, PrivacyMode, Result, SecretStore, Subscription, Value,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use tokio::sync::Mutex;
+use std::sync::{Arc, OnceLock};
+use std::time::Duration;
+use tokio::sync::{Mutex, Notify};
+use tokio::time::Instant;
 
 const DEFAULTS: &str = include_str!("../defaults.toml");
 
@@ -58,11 +65,96 @@ struct Layers {
     user: Layer,
 }
 
-pub struct Host {
-    kernel: Kernel,
+/// The layers and where they are kept. The host changes them for the user, the
+/// settings door for the assistant.
+pub(crate) struct Settings {
     dir: PathBuf,
     system_locale: Option<String>,
     layers: Mutex<Layers>,
+    /// Config paths that may be learned, by plugin name.
+    evolvable: OnceLock<BTreeMap<String, BTreeSet<String>>>,
+    /// The learned layer changed: the plugins have to be restarted.
+    learned: Notify,
+}
+
+impl Settings {
+    /// The layers in the order they apply.
+    fn stack(&self, layers: &Layers) -> Result<Vec<Layer>> {
+        let mut default = Layer::from_toml(LAYER_DEFAULT, DEFAULTS)?;
+        if let Some(locale) = &self.system_locale {
+            default.set("kernel", &["locale"], Value::String(locale.clone()));
+        }
+        Ok(vec![default, layers.preset.clone(), layers.evolved.clone(), layers.user.clone()])
+    }
+}
+
+pub struct Host {
+    kernel: Arc<Kernel>,
+    settings: Arc<Settings>,
+    /// Restarts the plugins after the assistant learned a setting.
+    relearn: tokio::task::JoinHandle<()>,
+}
+
+impl Drop for Host {
+    fn drop(&mut self) {
+        self.relearn.abort();
+    }
+}
+
+/// How long nothing may happen before learned settings are put to use: the plugins are
+/// restarted only when no run has been in progress for this long.
+const SETTLE: Duration = Duration::from_secs(2);
+/// Learned settings are put to use after this long even if runs never pause.
+const SETTLE_AT_MOST: Duration = Duration::from_secs(600);
+
+/// Waits for the learned layer to change, then for a quiet moment, then restarts.
+async fn relearn(kernel: Arc<Kernel>, settings: Arc<Settings>) {
+    let mut events = kernel.subscribe("*");
+    let mut active: BTreeSet<String> = BTreeSet::new();
+    // When to restart, and when to stop waiting for a quiet moment.
+    let mut due: Option<(Instant, Instant)> = None;
+    loop {
+        let timer = async move {
+            match due {
+                Some((at, _)) => tokio::time::sleep_until(at).await,
+                None => std::future::pending().await,
+            }
+        };
+        tokio::select! {
+            _ = settings.learned.notified() => {
+                let now = Instant::now();
+                due = Some((now + SETTLE, due.map_or(now + SETTLE_AT_MOST, |(_, last)| last)));
+            }
+            event = events.recv() => {
+                let Some(event) = event else { return };
+                let run = event.payload.get("run").and_then(Value::as_str).unwrap_or_default();
+                match event.topic.as_str() {
+                    axon_contracts::agent::TOPIC_STARTED => { active.insert(run.to_string()); }
+                    axon_contracts::agent::TOPIC_FINISHED => { active.remove(run); }
+                    // Whatever was running did not survive a restart.
+                    "kernel.started" => active.clear(),
+                    _ => {}
+                }
+            }
+            _ = timer => {
+                let Some((_, last)) = due else { continue };
+                let now = Instant::now();
+                if !active.is_empty() && now < last {
+                    due = Some((now + SETTLE, last));
+                    continue;
+                }
+                due = None;
+                let layers = settings.layers.lock().await;
+                let restarted = match settings.stack(&layers) {
+                    Ok(stack) => kernel.restart(&stack).await.map(|_| ()),
+                    Err(e) => Err(e),
+                };
+                if let Err(e) = restarted {
+                    tracing::warn!("learned settings could not be put to use: {e}");
+                }
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -162,19 +254,22 @@ fn write_layer(dir: &Path, layer: &Layer) -> Result<()> {
 }
 
 /// Every plugin that exists. Which of them run is the layers' business.
-fn kernel(store: axon_kernel::Store, secrets: Arc<dyn SecretStore>) -> Result<Kernel> {
+fn kernel(store: axon_kernel::Store, secrets: Arc<dyn SecretStore>, settings: Arc<Settings>) -> Result<Kernel> {
     Kernel::builder()
         .store(store)
         .secrets(secrets)
+        .plugin(move || door::Door(settings.clone()))
         .plugin(axon_models::Models::default)
         .plugin(axon_judge::Judge::default)
         .plugin(axon_context::Context::default)
         .plugin(axon_memory::Memory::default)
+        .plugin(axon_skills::Skills::default)
         .plugin(axon_notify::Notify::default)
         .plugin(axon_agent::Agent::default)
         .plugin(axon_scheduler::Scheduler::default)
         .plugin(axon_wake::Wake::default)
         .plugin(axon_mail_imap::MailImap::default)
+        .plugin(axon_reflect::Reflect::default)
         .build()
 }
 
@@ -186,8 +281,7 @@ impl Host {
             None => Arc::new(FileSecrets::new(options.dir.join("secrets.json"))),
         };
         let store = axon_kernel::Store::open(options.dir.join("axon.db"))?;
-        let host = Host {
-            kernel: kernel(store, secrets)?,
+        let settings = Arc::new(Settings {
             layers: Mutex::new(Layers {
                 preset: read_layer(&options.dir, LAYER_PRESET)?,
                 evolved: read_layer(&options.dir, LAYER_EVOLVED)?,
@@ -195,20 +289,22 @@ impl Host {
             }),
             dir: options.dir,
             system_locale: options.locale,
-        };
-        let layers = host.layers.lock().await;
-        host.kernel.start(&host.stack(&layers)?).await?;
-        drop(layers);
-        Ok(host)
-    }
-
-    /// The layers in the order they apply.
-    fn stack(&self, layers: &Layers) -> Result<Vec<Layer>> {
-        let mut default = Layer::from_toml(LAYER_DEFAULT, DEFAULTS)?;
-        if let Some(locale) = &self.system_locale {
-            default.set("kernel", &["locale"], Value::String(locale.clone()));
+            evolvable: OnceLock::new(),
+            learned: Notify::new(),
+        });
+        let kernel = Arc::new(kernel(store, secrets, settings.clone())?);
+        let learnable = kernel
+            .manifests()
+            .into_iter()
+            .map(|m| (m.name, axon_kernel::kernel::evolvable_paths(&m.config_schema)))
+            .collect();
+        let _ = settings.evolvable.set(learnable);
+        {
+            let layers = settings.layers.lock().await;
+            kernel.start(&settings.stack(&layers)?).await?;
         }
-        Ok(vec![default, layers.preset.clone(), layers.evolved.clone(), layers.user.clone()])
+        let relearn = tokio::spawn(relearn(kernel.clone(), settings.clone()));
+        Ok(Host { kernel, settings, relearn })
     }
 
     pub fn kernel(&self) -> &Kernel {
@@ -221,6 +317,7 @@ impl Host {
     }
 
     pub async fn close(&self) {
+        self.relearn.abort();
         self.kernel.stop().await;
     }
 
@@ -286,12 +383,12 @@ impl Host {
     }
 
     async fn restart(&self, layers: &Layers) -> Result<Value> {
-        self.kernel.restart(&self.stack(layers)?).await?;
+        self.kernel.restart(&self.settings.stack(layers)?).await?;
         Ok(serde_json::to_value(self.state())?)
     }
 
     async fn apply(&self, p: Apply) -> Result<Value> {
-        let mut layers = self.layers.lock().await;
+        let mut layers = self.settings.layers.lock().await;
         // On a copy first: a set of changes that does not compose changes nothing.
         let mut user = layers.user.clone();
         for c in &p.changes {
@@ -309,9 +406,9 @@ impl Host {
             }
         }
         let candidate = Layers { preset: layers.preset.clone(), evolved: layers.evolved.clone(), user };
-        axon_kernel::compose(&self.stack(&candidate)?)?;
+        axon_kernel::compose(&self.settings.stack(&candidate)?)?;
         if !p.changes.is_empty() {
-            write_layer(&self.dir, &candidate.user)?;
+            write_layer(&self.settings.dir, &candidate.user)?;
         }
         for s in &p.secrets {
             let key = secret_key(&s.id, &s.field);
@@ -339,7 +436,7 @@ impl Host {
             return Err(bad("setup", "which model? `main` is required for this provider"));
         }
 
-        let mut layers = self.layers.lock().await;
+        let mut layers = self.settings.layers.lock().await;
         let mut layer = Layer::new(LAYER_PRESET);
         for (role, model) in [("chat", &main), ("wake", &main), ("reflect", &main), ("compact", &light), ("judge", &light)] {
             layer.set("models", &["models", role], json!({ "provider": preset.id, "model": model }));
@@ -359,7 +456,7 @@ impl Host {
                 self.kernel.secrets().set(&secret_key("judge", "api_key"), key)?;
             }
         }
-        write_layer(&self.dir, &layer)?;
+        write_layer(&self.settings.dir, &layer)?;
         layers.preset = layer;
         self.restart(&layers).await
     }

@@ -9,6 +9,7 @@
 //! capability is offered to it as a tool, so they are written for that reader.
 
 pub mod agent;
+pub mod config;
 pub mod context;
 pub mod item;
 pub mod judge;
@@ -16,7 +17,9 @@ pub mod mail;
 pub mod memory;
 pub mod models;
 pub mod notify;
+pub mod reflect;
 pub mod schedule;
+pub mod skills;
 pub mod wake;
 
 pub use item::Item;

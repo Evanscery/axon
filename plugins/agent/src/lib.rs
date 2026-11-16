@@ -2,6 +2,7 @@
 //!
 //! A run is: build the context → ask the model → call the tools it asks for → repeat,
 //! until it answers in text, the token budget is used up or the step limit is reached.
+//! A background run also ends once it has notified the user.
 //! Chat continues a session; wake, batch, schedule and reflect runs each get a short
 //! session of their own and leave one line in a digest the chat is shown later.
 //!
@@ -147,6 +148,11 @@ struct Inner {
 /// `wake.watch` → `wake_watch`: tool names may not contain dots.
 fn tool_name(capability: &str) -> String {
     capability.replace('.', "_")
+}
+
+/// Whether one of these steps told the user something.
+fn told(steps: &[RunStep]) -> bool {
+    steps.iter().any(|s| s.ok && s.name == notify::SEND)
 }
 
 fn cut(text: &str, chars: usize) -> String {
@@ -387,6 +393,12 @@ impl Inner {
                 let message = Message::tool(call.id.clone(), text);
                 db::append(store, &session_id, &message, now_ms())?;
                 messages.push(message);
+            }
+            // In a background run the notification is the answer: asking the model once
+            // more, only to hear that it is done, would cost a whole context again.
+            if kind != RunKind::Chat && told(&result.steps[result.steps.len() - reply.message.tool_calls.len()..]) {
+                result.end = RunEnd::Done;
+                return Ok(());
             }
         }
         result.end = RunEnd::MaxSteps;

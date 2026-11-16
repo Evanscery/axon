@@ -3,15 +3,27 @@
 # 3.8 GB) and shared with live services. If the build needs more than the limit, the
 # build is killed, not the machine's other work.
 #   tools/cargo-nice test -p axon-wake
-#   AXON_BUILD_MEM=1800M tools/cargo-nice build -p axon-host     # raise only with free -m in view
 #
+# The limit is what is free right now minus a reserve, at most 1400 MB; set
+# AXON_BUILD_MEM (e.g. 900M) to choose it yourself.
 # One heavy job at a time: never start this while another build, Gradle or a browser runs.
 # Android and Windows apps are built by CI (.github/workflows/build.yml), not here.
 set -euo pipefail
-limit="${AXON_BUILD_MEM:-1400M}"
 if pgrep -x rustc >/dev/null || pgrep -f GradleDaemon >/dev/null; then
   echo "cargo-nice: another build is running; one heavy job at a time" >&2
   exit 75
+fi
+if [ -n "${AXON_BUILD_MEM:-}" ]; then
+  limit="$AXON_BUILD_MEM"
+else
+  free_mb=$(awk '/MemAvailable/ { print int($2 / 1024) }' /proc/meminfo)
+  mb=$(( free_mb - 300 ))
+  [ "$mb" -gt 1400 ] && mb=1400
+  if [ "$mb" -lt 450 ]; then
+    echo "cargo-nice: only ${free_mb} MB of memory available; not starting a build" >&2
+    exit 75
+  fi
+  limit="${mb}M"
 fi
 run=(env CARGO_BUILD_JOBS=1 CARGO_INCREMENTAL=0 nice -n 19 ionice -c3 cargo "$@")
 if systemd-run --user --scope -q true 2>/dev/null; then

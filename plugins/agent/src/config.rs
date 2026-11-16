@@ -13,6 +13,10 @@ pub struct AgentConfig {
     /// Sending mail is withheld by default: the user confirms a draft instead.
     #[schemars(extend("x-level" = "advanced"))]
     pub deny: BTreeMap<String, Vec<String>>,
+    /// Run kinds that get a tool list of their own instead of `tools`. Reflection only
+    /// proposes changes and looks things up.
+    #[schemars(extend("x-level" = "advanced"))]
+    pub only: BTreeMap<String, Vec<String>>,
     /// Model role per run kind.
     #[schemars(extend("x-level" = "advanced"))]
     pub roles: BTreeMap<String, String>,
@@ -51,15 +55,27 @@ impl Default for AgentConfig {
                 "mail.search",
                 "mail.read",
                 "mail.draft",
-                "skills.*",
+                "skills.read",
+                "skills.write",
                 "call.place",
                 "mcp.*",
             ]),
-            deny: BTreeMap::from([
-                ("all".to_string(), s(&["skills.index"])),
-                // The user is in the conversation: the reply is the notification.
-                ("chat".to_string(), s(&["notify.send"])),
-            ]),
+            deny: BTreeMap::from(
+                [
+                    // The user is in the conversation: the reply is the notification.
+                    ("chat", s(&["notify.send"])),
+                    // Background runs follow skills; writing them is for the conversation
+                    // and for reflection, which have the budget to do it well.
+                    ("wake", s(&["skills.write"])),
+                    ("batch", s(&["skills.write"])),
+                    ("schedule", s(&["skills.write"])),
+                ]
+                .map(|(k, v)| (k.to_string(), v)),
+            ),
+            only: BTreeMap::from([(
+                "reflect".to_string(),
+                s(&["reflect.propose", "agent.recall", "skills.read", "context.read"]),
+            )]),
             roles: BTreeMap::from(
                 [
                     ("chat", "chat"),
@@ -113,6 +129,7 @@ impl AgentConfig {
                 .get(key)
                 .is_some_and(|d| d.iter().any(|p| matches(p, capability)))
         };
-        self.tools.iter().any(|p| matches(p, capability)) && !denied("all") && !denied(kind.as_str())
+        let offered = self.only.get(kind.as_str()).unwrap_or(&self.tools);
+        offered.iter().any(|p| matches(p, capability)) && !denied("all") && !denied(kind.as_str())
     }
 }

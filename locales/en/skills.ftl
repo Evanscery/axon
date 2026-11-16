@@ -1,0 +1,12 @@
+skills-index = Skills are procedures you kept for tasks that come up again. When what you are about to do matches one, read it with skills_read first and follow it.
+skills-bad-name = "{ $name }" cannot be a skill name. Use lowercase letters, digits and single hyphens, at most { $limit } characters, for example reply-to-landlord.
+skills-no-skill = There is no skill named "{ $name }".
+skills-need-description = A new skill needs a description: one sentence saying when to use it.
+skills-description-too-long = The description may have at most { $limit } characters. Say when to use the skill in one sentence; the rest belongs in the body.
+skills-need-body = A skill needs a body: the procedure itself.
+skills-too-long = The body may have at most { $limit } characters and this one has { $length }. Keep the procedure and drop the examples, or split it into two skills.
+skills-full = There is no room in the skill list: it holds { $limit } characters of names and descriptions and { $used } are used. Remove a skill that is no longer needed, merge two, or shorten a description first.
+skills-no-match = The body of { $name } does not contain "{ $old }". Read the skill and copy the fragment exactly.
+skills-many-match = The body of { $name } contains "{ $old }" more than once. Give a longer fragment.
+skills-bad-file = This is not a skill file. It must begin with front matter, a line of ---, then name: and description:, then another line of ---, followed by the procedure.
+skills-no-version = That earlier state is no longer kept.

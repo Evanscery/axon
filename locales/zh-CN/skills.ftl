@@ -1,0 +1,12 @@
+skills-index = 技能是你为反复出现的事情留下的做法。要做的事和其中某项对得上时，先用 skills_read 读出来，再照着做。
+skills-bad-name = “{ $name }”不能用作技能名。只能用小写字母、数字和单个连字符，最多 { $limit } 个字符，例如 reply-to-landlord。
+skills-no-skill = 没有名为“{ $name }”的技能。
+skills-need-description = 新技能需要一句描述，说明什么时候用它。
+skills-description-too-long = 描述最多 { $limit } 个字符。用一句话说明什么时候用，其余内容写进正文。
+skills-need-body = 技能需要正文，也就是具体做法。
+skills-too-long = 正文最多 { $limit } 个字符，这份有 { $length } 个。保留做法、去掉例子，或者拆成两个技能。
+skills-full = 技能清单放不下了：名称和描述合计上限 { $limit } 个字符，已用 { $used } 个。请先删掉不再需要的技能、合并两个技能，或者缩短描述。
+skills-no-match = { $name } 的正文里没有“{ $old }”。请先读出技能，原样复制要替换的片段。
+skills-many-match = { $name } 的正文里“{ $old }”出现了不止一次，请给出更长的片段。
+skills-bad-file = 这不是技能文件。文件开头应当是一行 ---，接着是 name: 和 description:，再一行 ---，之后才是做法正文。
+skills-no-version = 那个更早的版本已经不再保留。

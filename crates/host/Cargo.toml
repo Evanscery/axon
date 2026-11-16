@@ -16,6 +16,8 @@ axon-wake = { path = "../../plugins/wake" }
 axon-notify = { path = "../../plugins/notify" }
 axon-scheduler = { path = "../../plugins/scheduler" }
 axon-memory = { path = "../../plugins/memory" }
+axon-skills = { path = "../../plugins/skills" }
+axon-reflect = { path = "../../plugins/reflect" }
 axon-mail-imap = { path = "../../plugins/mail-imap" }
 serde.workspace = true
 serde_json.workspace = true

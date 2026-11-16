@@ -38,6 +38,11 @@ protocol = "openai"
 base_url = "http://127.0.0.1:11434/v1"
 location = "self-hosted"
 
+# The door through which the assistant reads settings and changes what it has learned.
+[[entry]]
+id = "config"
+name = "config"
+
 [[entry]]
 id = "judge"
 name = "judge"
@@ -51,6 +56,10 @@ name = "context"
 [[entry]]
 id = "memory"
 name = "memory"
+
+[[entry]]
+id = "skills"
+name = "skills"
 
 [[entry]]
 id = "notify"
@@ -71,3 +80,8 @@ name = "wake"
 [[entry]]
 id = "mail"
 name = "mail-imap"
+
+# Self-evolution: tunes when to wake, and reflects on objections and finished work.
+[[entry]]
+id = "reflect"
+name = "reflect"

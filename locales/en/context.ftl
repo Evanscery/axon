@@ -16,7 +16,7 @@ prompt-chat = The user is talking to you directly. Answer in the conversation; d
 
 prompt-wake =
     You have been woken for the item below. Read it and decide:
-    - The user should know now: call notify_send once, with your conclusion and the action you suggest.
+    - The user should know now: call notify_send once, with your conclusion and the action you suggest. Your turn ends when it is sent, so anything else you want to do comes before it or in the same step.
     - A reply is clearly needed and you know enough: prepare a draft and say so in the notification.
     - Something should follow (an answer to wait for, a deadline): register a watch or schedule a check.
     - It can wait or has no value: send nothing, and end with one line saying why. The user does not see that line; it is kept to tune when you are woken.
@@ -28,7 +28,11 @@ prompt-schedule =
     A scheduled task is due. Do it now with your tools, then tell the user the result with notify_send. If the task no longer makes sense, say that briefly instead.
 
 prompt-reflect =
-    This is a reflection run: no one is waiting. Go through the material below and record what should change in how you work for this user.
+    This is a reflection run: no one is waiting. Below is what was collected since the last one. Decide what should change in how you work for this user, and make each change with reflect_propose, giving the reason and quoting the material it rests on:
+    - a lasting fact or preference of the user: a memory entry (target profile);
+    - a lesson about doing things for them: a memory entry (target notes);
+    - a procedure that will be needed again, or a correction to one: a skill.
+    Propose only what the material supports. One odd event is not a pattern, and what is already in your memory or skills needs no second entry. If nothing should change, say so in one line and end.
 
 persona-header = Instructions from the user:
 summary-header = Summary of the earlier conversation:

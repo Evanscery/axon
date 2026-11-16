@@ -1,0 +1,12 @@
+skills-index = スキルは、繰り返し出てくる作業のために残しておいた手順です。これからやることがどれかに当てはまるときは、まず skills_read で読み、その通りに進めます。
+skills-bad-name = 「{ $name }」はスキル名に使えません。小文字の英字、数字、連続しないハイフンだけで、{ $limit } 文字までにしてください（例：reply-to-landlord）。
+skills-no-skill = 「{ $name }」というスキルはありません。
+skills-need-description = 新しいスキルには説明が必要です。いつ使うのかを一文で書いてください。
+skills-description-too-long = 説明は { $limit } 文字までです。いつ使うのかを一文で書き、残りは本文に入れてください。
+skills-need-body = スキルには本文、つまり手順そのものが必要です。
+skills-too-long = 本文は { $limit } 文字までですが、これは { $length } 文字あります。手順を残して例を削るか、二つのスキルに分けてください。
+skills-full = スキル一覧に空きがありません。名前と説明の合計は { $limit } 文字までで、{ $used } 文字を使っています。先に、要らなくなったスキルを削除するか、二つをまとめるか、説明を短くしてください。
+skills-no-match = { $name } の本文に「{ $old }」はありません。スキルを読み、置き換える部分をそのまま写してください。
+skills-many-match = { $name } の本文に「{ $old }」が複数あります。もっと長い断片を指定してください。
+skills-bad-file = これはスキルファイルではありません。先頭に --- の行、続いて name: と description:、もう一度 --- の行があり、その後に手順の本文が続く必要があります。
+skills-no-version = その以前の状態はもう残っていません。

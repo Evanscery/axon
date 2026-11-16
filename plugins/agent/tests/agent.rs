@@ -84,9 +84,10 @@ async fn a_wake_run_calls_tools_as_itself_and_leaves_a_line_for_the_chat() {
     let mut steps = k.subscribe(agent::TOPIC_STEP);
     let res = run(&k, RunRequest { kind: RunKind::Wake, input: "look at this".into(), ..Default::default() }).await;
 
-    assert_eq!((res.end, res.text.as_str()), (RunEnd::Done, "done"));
+    // The notification is the answer: the model is not asked again.
+    assert_eq!((res.end, res.text.as_str()), (RunEnd::Done, ""));
     assert!(res.called(notify::SEND));
-    assert_eq!(res.usage, Usage { input: 200, output: 40, cached: 0 });
+    assert_eq!(res.usage, Usage { input: 100, output: 20, cached: 0 });
     let sent = outbox.0.lock().unwrap().clone();
     assert_eq!(sent[0].0, format!("agent:wake:{}", res.run));
     assert_eq!(sent[0].1["title"], "Offer from Corp");
@@ -95,11 +96,11 @@ async fn a_wake_run_calls_tools_as_itself_and_leaves_a_line_for_the_chat() {
     assert_eq!(step.corr.as_deref(), Some(res.run.as_str()));
     assert_eq!(step.payload["name"], notify::SEND);
 
-    // The model was shown the tool's result, and the wake tool list.
+    // The model was offered the wake tool list, once.
     let calls = model.calls();
+    assert_eq!(calls.len(), 1);
     assert!(calls[0].tools.iter().any(|t| t.name == "notify_send"));
     assert_eq!(calls[0].role, "wake");
-    assert_eq!(calls[1].messages.last().unwrap().role, Role::Tool);
 
     // The chat is told once what happened in the background.
     let digest = |kind: &'static str| {
@@ -141,7 +142,7 @@ async fn a_chat_session_continues_and_is_not_offered_the_notification_tool() {
 
 #[tokio::test]
 async fn a_run_stops_at_its_budget_and_at_the_step_limit() {
-    let model = FakeModel::new(|_, _| Ok(Reply::call("notify_send", json!({ "title": "t", "body": "b" }))));
+    let model = FakeModel::new(|_, _| Ok(Reply::call("no_such_tool", json!({}))));
     let (k, _) = kernel(&model, "max_steps = 4").await;
     let wake = |budget| RunRequest { kind: RunKind::Wake, budget, input: "x".into(), ..Default::default() };
 
@@ -159,7 +160,11 @@ async fn tool_failures_go_back_to_the_model_and_model_failures_end_the_run() {
     let model = FakeModel::new(|req, n| match n {
         0 => Ok(Reply::call("no_such_tool", json!({}))),
         1 => Ok(Reply::call("notify_send", json!({ "title": "boom", "body": "b" }))),
-        2 => Ok(Reply::text(&req.messages.last().unwrap().content.clone())),
+        2 => {
+            // A tool's result, failed or not, goes back to the model.
+            assert_eq!(req.messages.last().unwrap().role, Role::Tool);
+            Ok(Reply::text(&req.messages.last().unwrap().content.clone()))
+        }
         _ => Err(Error::plugin("provider unreachable")),
     });
     let (k, _) = kernel(&model, "").await;
@@ -183,9 +188,10 @@ async fn a_long_tool_result_is_cut_and_the_reply_is_streamed() {
             _ => Reply::text("streamed words"),
         })
     });
-    let (k, _) = kernel(&model, "tool_result_chars = 100").await;
+    // A chat that may notify, so the run goes on after the tool.
+    let (k, _) = kernel(&model, "tool_result_chars = 100\ndeny = { all = [] }").await;
     let mut deltas = k.subscribe(agent::TOPIC_DELTA);
-    let res = run(&k, RunRequest { kind: RunKind::Wake, stream: true, input: "x".into(), ..Default::default() }).await;
+    let res = run(&k, RunRequest { kind: RunKind::Chat, stream: true, input: "x".into(), ..Default::default() }).await;
     let tool_message = model.calls()[1].messages.last().unwrap().content.clone();
     assert_eq!(tool_message.chars().count(), 101, "100 characters and an ellipsis");
     let d = deltas.recv().await.unwrap();
