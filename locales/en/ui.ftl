@@ -91,6 +91,7 @@ settings-focus = What you care about right now
 settings-focus-note = One or two sentences. Axon weighs everything that arrives against this.
 settings-mail = Mail
 settings-memory = What Axon knows about you
+settings-skills = How Axon does things for you
 settings-service = Model service
 settings-change = Change
 settings-privacy = Privacy
@@ -147,3 +148,42 @@ memory-notes-empty = Nothing yet. Axon notes what worked and what you corrected.
 memory-forget = Forget
 memory-add-placeholder = Tell Axon something to remember
 memory-add = Remember
+
+skills-empty = Nothing yet. Axon writes down a procedure once it has worked out how you want something done. You can also add skill files written for other assistants.
+skills-in-use = In use
+skills-by-axon = Written by Axon
+skills-by-you = Added by you
+skills-used =
+    , followed { $count ->
+        [one] once
+       *[other] { $count } times
+    }
+skills-show = Show the procedure
+skills-hide = Hide the procedure
+skills-copy = Copy as a file
+skills-remove = Remove
+skills-removed = Removed { $name }.
+skills-undo = Undo
+skills-add = Add a skill file
+skills-add-note = Paste the text of a SKILL.md file, or choose the file below.
+skills-add-choose = Choose a skill file
+skills-add-save = Add
+settings-evolution = What Axon changed about how it works
+evolution-review = Ask me before changing anything
+evolution-review-note = Changes wait here for your yes instead of taking effect at once.
+evolution-empty = Nothing yet. From how you react to what Axon tells you, it adjusts when to alert you, what it remembers and how it does things. Every change is listed here with its reason, and you can undo each one.
+evolution-evidence = Based on
+evolution-state-pending = Waiting for your answer
+evolution-state-applied = In effect
+evolution-state-rejected = Declined
+evolution-state-undone = Undone
+evolution-state-failed = Could not be applied
+evolution-approve = Do it
+evolution-reject = Don't
+evolution-undo = Undo
+evolution-by-statistics = { $when }, from how alerts turned out
+evolution-by-reflection = { $when }, from reflecting on recent work
+evolution-run = Reflect now
+evolution-running = Reflecting…
+evolution-run-note = Goes through your objections and recent work now instead of waiting for the daily reflection. Uses the model.
+evolution-last = Last reflection: { $when }.

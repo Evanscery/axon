@@ -11,8 +11,11 @@ pub struct WakeConfig {
     /// Attention level when nothing overrides it.
     #[schemars(extend("x-level" = "basic", "enum" = ["quiet", "standard", "focused", "heightened"]))]
     pub level: String,
-    /// Thresholds per level. The assistant may tune these from the user's feedback.
-    #[schemars(extend("x-level" = "advanced", "x-evolvable" = true))]
+    /// Thresholds per level. An entry may name only the fields it changes; the rest keep
+    /// the level's defaults. The assistant may tune the thresholds from the user's
+    /// feedback, never the daily budget.
+    #[schemars(extend("x-level" = "advanced"))]
+    #[serde(deserialize_with = "levels")]
     pub levels: BTreeMap<String, Thresholds>,
     /// What the user currently cares about, in a sentence. The judge reads it.
     #[schemars(extend("x-level" = "basic"))]
@@ -82,6 +85,23 @@ impl Default for WakeConfig {
             max_attempts: 3,
         }
     }
+}
+
+/// Levels as configured, each laid over the defaults of the level with that name: a
+/// layer that moves one threshold does not have to repeat the others.
+fn levels<'de, D: serde::Deserializer<'de>>(de: D) -> Result<BTreeMap<String, Thresholds>, D::Error> {
+    use serde::de::Error;
+    let given = BTreeMap::<String, serde_json::Map<String, serde_json::Value>>::deserialize(de)?;
+    let mut out = default_levels();
+    for (name, fields) in given {
+        let base = out.get(&name).copied().unwrap_or_default();
+        let mut whole = serde_json::to_value(base).map_err(D::Error::custom)?;
+        if let Some(map) = whole.as_object_mut() {
+            map.extend(fields);
+        }
+        out.insert(name, serde_json::from_value(whole).map_err(D::Error::custom)?);
+    }
+    Ok(out)
 }
 
 pub fn default_levels() -> BTreeMap<String, Thresholds> {

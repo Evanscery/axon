@@ -157,7 +157,7 @@ impl Kernel {
             return Err(Error::Config("the kernel is already started".into()));
         }
 
-        let (layers, dropped) = self.bound_evolved(layers)?;
+        let (layers, mut dropped) = self.bound_evolved(layers)?;
         let mut resolved = compose(&layers)?;
 
         let config = match resolved.iter().position(|r| r.id == KERNEL_ENTRY) {
@@ -173,7 +173,8 @@ impl Kernel {
         }
 
         let mut reports = Vec::new();
-        for entry in &resolved {
+        for i in 0..resolved.len() {
+            let entry = resolved[i].clone();
             let mut report = LoadReport {
                 id: entry.id.clone(),
                 name: entry.name.clone(),
@@ -219,18 +220,19 @@ impl Kernel {
                 continue;
             }
 
-            let ctx = Ctx {
+            let manifest = Arc::new(manifest);
+            let ctx = |cfg: &Value| Ctx {
                 id: entry.id.clone(),
-                config: entry.config.clone(),
+                config: cfg.clone(),
                 privacy: config.privacy,
                 store: self.store.clone(),
                 i18n: self.i18n.clone(),
                 secrets: self.secrets.clone(),
-                manifest: Arc::new(manifest),
+                manifest: manifest.clone(),
                 bus: self.bus.clone(),
                 caps: self.caps.clone(),
             };
-            match plugin.start(ctx).await {
+            match plugin.start(ctx(&entry.config)).await {
                 Ok(()) => {
                     report.status = LoadStatus::Started;
                     running.push((entry.id.clone(), plugin));
@@ -240,6 +242,27 @@ impl Kernel {
                     report.status = LoadStatus::Failed {
                         error: e.to_string(),
                     };
+                    // What the assistant taught itself must never stop a plugin from
+                    // running: start it once more as if nothing had been learned.
+                    let unlearned = entry
+                        .origin
+                        .values()
+                        .any(|layer| layer == LAYER_EVOLVED)
+                        .then(|| layers.iter().filter(|l| l.name != LAYER_EVOLVED).cloned().collect::<Vec<_>>())
+                        .and_then(|plain| compose(&plain).ok())
+                        .and_then(|plain| plain.into_iter().find(|r| r.id == entry.id));
+                    if let Some(plain) = unlearned {
+                        let plugin = factory();
+                        match plugin.start(ctx(&plain.config)).await {
+                            Ok(()) => {
+                                dropped.push(format!("{}: learned settings set aside: {e}", entry.id));
+                                report.status = LoadStatus::Started;
+                                running.push((entry.id.clone(), plugin));
+                                resolved[i] = plain;
+                            }
+                            Err(_) => self.caps.unregister_owner(&entry.id),
+                        }
+                    }
                 }
             }
             reports.push(report);
@@ -329,7 +352,7 @@ impl Kernel {
                     .unwrap_or_default();
                 let mut kept = serde_json::Map::new();
                 if let Some(Value::Object(cfg)) = &entry.config {
-                    keep_allowed(cfg, "", &allowed, &mut kept, &entry.id, &mut dropped);
+                    keep_allowed(cfg, &[], &allowed, &mut kept, &entry.id, &mut dropped);
                 }
                 if !kept.is_empty() {
                     bounded.entries.push(crate::config::Entry {
@@ -406,7 +429,8 @@ impl Kernel {
 }
 
 /// Dotted paths of the properties marked `x-evolvable: true` in a config schema. A marked
-/// object covers everything under it.
+/// object covers everything under it. The values of a map are one step named `*`:
+/// `levels.*.immediate` is that field in every entry of the map `levels`.
 pub fn evolvable_paths(schema: &Value) -> BTreeSet<String> {
     fn walk(schema: &Value, root: &Value, path: &str, out: &mut BTreeSet<String>, depth: u8) {
         if depth > 16 {
@@ -427,6 +451,11 @@ pub fn evolvable_paths(schema: &Value) -> BTreeSet<String> {
                 walk(v, root, &child, out, depth + 1);
             }
         }
+        if let Some(values) = schema.get("additionalProperties").filter(|v| v.is_object()) {
+            if !path.is_empty() {
+                walk(values, root, &format!("{path}.*"), out, depth + 1);
+            }
+        }
     }
     let mut out = BTreeSet::new();
     walk(schema, schema, "", &mut out, 0);
@@ -443,21 +472,27 @@ fn resolve_ref<'a>(schema: &'a Value, root: &'a Value) -> &'a Value {
     }
 }
 
+/// Whether the evolved layer may set `path` (config keys from the entry's root down),
+/// given the plugin's evolvable paths. A path below a marked one is allowed with it.
+pub fn evolvable(allowed: &BTreeSet<String>, path: &[&str]) -> bool {
+    allowed.iter().any(|pattern| {
+        let pattern: Vec<&str> = pattern.split('.').collect();
+        pattern.len() <= path.len() && pattern.iter().zip(path).all(|(p, k)| *p == "*" || p == k)
+    })
+}
+
 fn keep_allowed(
     cfg: &serde_json::Map<String, Value>,
-    path: &str,
+    path: &[&str],
     allowed: &BTreeSet<String>,
     kept: &mut serde_json::Map<String, Value>,
     id: &str,
     dropped: &mut Vec<String>,
 ) {
     for (k, v) in cfg {
-        let child = if path.is_empty() {
-            k.clone()
-        } else {
-            format!("{path}.{k}")
-        };
-        if allowed.contains(&child) {
+        let mut child = path.to_vec();
+        child.push(k);
+        if evolvable(allowed, &child) {
             kept.insert(k.clone(), v.clone());
         } else if let Some(map) = v.as_object() {
             let mut sub = serde_json::Map::new();
@@ -466,7 +501,7 @@ fn keep_allowed(
                 kept.insert(k.clone(), Value::Object(sub));
             }
         } else {
-            dropped.push(format!("{id}: {child} cannot be learned"));
+            dropped.push(format!("{id}: {} cannot be learned", child.join(".")));
         }
     }
 }

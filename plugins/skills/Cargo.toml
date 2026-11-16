@@ -1,0 +1,22 @@
+[package]
+name = "axon-skills"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Procedures the assistant keeps for recurring tasks, as agentskills-format Markdown"
+
+[dependencies]
+axon-kernel.workspace = true
+axon-contracts.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+schemars.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+rusqlite = { version = "0.42", features = ["bundled"] }
+# Front matter of a SKILL.md is YAML; files written for other assistants use all of it
+# (quoted, folded and literal scalars).
+yaml-rust2 = { version = "0.13", default-features = false }
+
+[dev-dependencies]
+axon-testkit.workspace = true

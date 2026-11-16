@@ -23,6 +23,9 @@ async fn a_fresh_install_starts_every_plugin_and_waits_for_the_wizard() {
         assert_eq!(p["state"], "started", "{p}");
         assert!(p["schema"].is_object(), "{id} has a settings schema");
     }
+    for id in ["config", "skills", "reflect"] {
+        assert_eq!(plugin(&state, id)["state"], "started", "{id}");
+    }
     let presets = host.call("presets", Value::Null).await.unwrap();
     assert!(presets.as_array().unwrap().iter().any(|p| p["id"] == "deepseek"));
     host.close().await;
@@ -122,6 +125,83 @@ async fn the_interface_acts_as_the_user_not_as_the_model() {
     let err = call("notify.send", json!({ "urgency": "normal", "title": "t", "body": "b" })).await.unwrap_err();
     assert!(err.to_string().contains("only a model run"), "{err}");
     assert!(host.call("nope", Value::Null).await.is_err());
+    host.close().await;
+    let _ = std::fs::remove_dir_all(d);
+}
+
+/// What a plugin asks of the settings door, as the reflect plugin would.
+async fn evolve(host: &Host, changes: Value) -> Vec<Value> {
+    let out = host.kernel().invoke("config.evolve", json!({ "changes": changes }), "reflect").await.unwrap();
+    out.as_array().unwrap().clone()
+}
+
+async fn immediate(host: &Host) -> Value {
+    host.kernel().invoke("wake.level", json!({}), "ui").await.unwrap()["thresholds"].clone()
+}
+
+#[tokio::test]
+async fn what_the_assistant_learns_stays_within_bounds_and_takes_effect_by_itself() {
+    let d = dir("learn");
+    let host = Host::open(Options::new(&d)).await.unwrap();
+    // The user gave one sender a weight themselves.
+    host.call("apply", json!({ "changes": [{ "id": "wake", "path": ["priors", "boss@corp.test"], "value": 0.2 }] }))
+        .await
+        .unwrap();
+
+    let out = evolve(
+        &host,
+        json!([
+            { "id": "wake", "path": ["levels", "standard", "immediate"], "value": 0.8 },
+            // A budget is the user's alone, and so is the privacy mode.
+            { "id": "wake", "path": ["levels", "standard", "daily_tokens"], "value": 9_000_000 },
+            { "id": "kernel", "path": ["privacy"], "value": "cloud" },
+            { "id": "models", "path": ["providers", "x", "base_url"], "value": "http://elsewhere.test" },
+            // What the user set is not overridden.
+            { "id": "wake", "path": ["priors", "boss@corp.test"], "value": -0.3 },
+            { "id": "wake", "path": ["priors", "news@shop.test"], "value": -0.18 },
+            { "id": "nope", "path": ["x"], "value": 1 },
+            { "id": "wake", "path": [], "value": {} },
+        ]),
+    )
+    .await;
+    let results: Vec<&str> = out.iter().map(|o| o["result"].as_str().unwrap()).collect();
+    assert_eq!(results, ["applied", "bounds", "bounds", "bounds", "shadowed", "applied", "bounds", "bounds"]);
+    let learned = std::fs::read_to_string(d.join("evolved.toml")).unwrap();
+    assert!(learned.contains("immediate = 0.8") && !learned.contains("daily_tokens"), "{learned}");
+    assert!(!std::fs::read_to_string(d.join("user.toml")).unwrap().contains("news@shop.test"));
+
+    let entry = host.kernel().invoke("config.get", json!({ "id": "wake" }), "reflect").await.unwrap();
+    assert_eq!(
+        entry["learned"],
+        json!({ "levels": { "standard": { "immediate": 0.8 } }, "priors": { "news@shop.test": -0.18 } })
+    );
+    assert_eq!(entry["origin"]["levels.standard.immediate"], "evolved");
+    assert_eq!(entry["origin"]["priors.boss@corp.test"], "user");
+    assert_eq!(entry["config"]["priors"], json!({ "boss@corp.test": 0.2, "news@shop.test": -0.18 }));
+
+    // It is in use a moment later, once nothing is running; the rest of the level
+    // keeps its defaults.
+    assert_eq!(immediate(&host).await["immediate"], 0.75);
+    let mut now = immediate(&host).await;
+    for _ in 0..100 {
+        if now["immediate"] == 0.8 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        now = immediate(&host).await;
+    }
+    assert_eq!((now["immediate"].as_f64(), now["batch"].as_f64()), (Some(0.8), Some(0.45)));
+
+    // What it held before comes back with the answer, so the change can be undone.
+    let out = evolve(&host, json!([{ "id": "wake", "path": ["levels", "standard", "immediate"] }])).await;
+    assert_eq!((out[0]["result"].as_str(), out[0]["before"].as_f64()), (Some("applied"), Some(0.8)));
+    host.close().await;
+
+    // What was learned is still there the next time.
+    let host = Host::open(Options::new(&d)).await.unwrap();
+    let entry = host.kernel().invoke("config.get", json!({ "id": "wake" }), "reflect").await.unwrap();
+    assert_eq!(entry["learned"]["priors"], json!({ "news@shop.test": -0.18 }));
+    assert_eq!(immediate(&host).await["immediate"], 0.75);
     host.close().await;
     let _ = std::fs::remove_dir_all(d);
 }

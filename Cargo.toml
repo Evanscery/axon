@@ -28,5 +28,14 @@ codegen-units = 1
 panic = "abort"
 strip = true
 
+# No debug info: the dev box is small, and test binaries with it take hundreds of
+# megabytes each on disk and as much memory to link. A panic still names its line.
+[profile.dev]
+debug = false
+
 [profile.dev.package."*"]
 opt-level = 1
+
+# The largest dependency by far: optimizing it takes over a gigabyte of memory.
+[profile.dev.package.rig-core]
+opt-level = 0

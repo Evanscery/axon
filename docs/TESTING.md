@@ -10,13 +10,18 @@ provides the real capability, so the plugin under test cannot tell the differenc
 |---|---|---|
 | `FakeModel` | crates/testkit | the model gateway: scripted replies and tool calls |
 | `FakeJudge` | crates/testkit | the judge: scripted probabilities |
-| `FakeAgent` | crates/testkit | the agent: scripted run results |
+| `FakeAgent` | crates/testkit | the agent: scripted run results, tool calls made as the run, a transcript |
+| `Stub` | crates/testkit | any other plugin: closures answer its capabilities, every call is recorded |
 | recorded HTTP exchanges | plugins/models tests | provider protocols (OpenAI-compatible, Anthropic, Gemini) |
 | scripted HTTP server | plugins/judge tests | the Jev API on a local socket |
 | IMAP and SMTP servers | plugins/mail-imap/tests/support | a mailbox on a local socket |
 | injected clock | plugins/scheduler (`Scheduler::with_clock`) | time |
 
-CI (.github/workflows/ci.yml) runs exactly this on every push.
+CI (.github/workflows/ci.yml) runs exactly this on every push to main, and on any branch
+when started by hand (`gh workflow run ci.yml --ref <branch>`). The dev box builds inside
+a memory limit (`tools/cargo-nice`) that the model gateway's dependencies can exceed, so
+`axon-models`, `axon-host` and `axon-accept` are tested by CI: push the branch, start the
+run, merge when it is green.
 
 ## Real models: only through `axon-accept`
 

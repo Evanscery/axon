@@ -14,9 +14,12 @@ writing anything.
    come from `crates/contracts`; a plugin never invents a name that is not in the
    registry under its own name (the kernel refuses to start it).
 4. No test calls a real model, mail server or any network service. Use the fakes in
-   `crates/testkit` (FakeJudge, FakeAgent, FakeModel) or a scripted local server.
-5. Builds on the dev box: `tools/cargo-nice test -p <crate>` (low priority, one job),
-   one cargo command at a time.
+   `crates/testkit` (FakeJudge, FakeAgent, FakeModel, and `Stub` for any other plugin)
+   or a scripted local server.
+5. Builds on the dev box: `tools/cargo-nice test -p <crate>` (low priority, one job,
+   inside a memory limit), one cargo command at a time. Crates that pull in the model
+   gateway (`axon-models`, `axon-host`, `axon-accept`) may not fit in the limit; CI
+   tests those.
 6. Must build for Windows and Android (aarch64-linux-android): TLS is rustls, never
    OpenSSL / native-tls; no code that needs a shell or a
    subprocess.
@@ -93,6 +96,18 @@ One `#[derive(Serialize, Deserialize, JsonSchema)] #[serde(default)]` struct wit
 from this schema, and the doc comment is the field's help text. Add
 `"x-evolvable" = true` only to fields the assistant may tune by itself, and
 `"x-secret" = true` to secrets.
+
+What `x-evolvable` means: the field can be changed through `config.evolve` (the settings
+door, in the host) and nothing else can. Mark single fields, not a whole struct that also
+holds a budget: in a map, the mark on a field of the value type gives the path
+`levels.*.immediate`. A field the user set themselves is never changed, and a learned
+value that makes a plugin fail to start is set aside by the kernel. A plugin that tunes
+settings reads them with `config.get` and never writes a layer itself; the only one that
+does so today is `reflect`, and its changes are proposals in a log the user can undo.
+
+A capability offered to the model only in some kinds of run goes into the agent's `only`
+list for that kind (`reflect.propose` is offered to reflection runs alone) and checks
+the caller itself with `agent::caller_kind`.
 
 ## Tests
 

@@ -55,6 +55,9 @@ struct EchoConfig {
     prefix: String,
     #[serde(default)]
     limits: Limits,
+    /// Limits by name: the soft one of each can be learned.
+    #[serde(default)]
+    named: std::collections::BTreeMap<String, Limits>,
 }
 
 #[derive(Deserialize, JsonSchema, Default)]
@@ -327,6 +330,7 @@ async fn the_evolved_layer_is_held_to_its_bounds() {
     let paths = evolvable_paths(&schema);
     assert!(paths.contains("prefix") && paths.contains("limits.soft"), "{paths:?}");
     assert!(!paths.contains("limits.hard"));
+    assert!(paths.contains("named.*.soft") && !paths.contains("named.*.hard"), "{paths:?}");
 
     let evolved = r#"
 [[entry]]
@@ -346,6 +350,9 @@ prefix = "learned "
 [entry.config.limits]
 soft = 7
 hard = 99
+[entry.config.named.night]
+soft = 3
+hard = 98
 "#;
     let user = r#"
 [[entry]]
@@ -370,11 +377,12 @@ privacy = "self-hosted"
     let echo = k.resolved().into_iter().find(|r| r.id == "echo").unwrap();
     assert_eq!(
         echo.config,
-        json!({ "prefix": "learned ", "limits": { "soft": 7, "hard": 9 } })
+        json!({ "prefix": "learned ", "limits": { "soft": 7, "hard": 9 }, "named": { "night": { "soft": 3 } } })
     );
     let dropped = k.dropped_evolved().join("\n");
     assert!(dropped.contains("kernel"), "{dropped}");
     assert!(dropped.contains("limits.hard"), "{dropped}");
+    assert!(dropped.contains("named.night.hard"), "{dropped}");
     assert!(dropped.contains("cloudy"), "{dropped}");
 }
 
@@ -419,4 +427,28 @@ fn store_migrations_run_once() {
 fn the_shipped_registry_is_consistent() {
     let reg = Registry::builtin();
     assert!(reg.self_check().is_empty(), "{:?}", reg.self_check());
+}
+
+#[tokio::test]
+async fn a_learned_setting_that_breaks_a_plugin_is_set_aside() {
+    // `soft` is a number; a learned string would keep echo from starting.
+    let evolved = r#"
+[[entry]]
+id = "echo"
+[entry.config]
+prefix = "learned "
+[entry.config.limits]
+soft = "many"
+"#;
+    let k = kernel();
+    let reports = k
+        .start(&[layer(LAYER_DEFAULT, BASE), layer(LAYER_EVOLVED, evolved)])
+        .await
+        .unwrap();
+    assert_eq!(status(&reports, "echo").status, LoadStatus::Started);
+    let out = k.invoke("echo.say", json!({ "text": "hi" }), "test").await.unwrap();
+    assert_eq!(out, json!({ "text": "> hi" }), "it runs as if nothing had been learned");
+    let echo = k.resolved().into_iter().find(|r| r.id == "echo").unwrap();
+    assert_eq!(echo.origin["prefix"], LAYER_DEFAULT);
+    assert!(k.dropped_evolved().join("\n").contains("echo: learned settings set aside"));
 }
