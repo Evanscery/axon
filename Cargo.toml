@@ -3,6 +3,8 @@ members = ["crates/kernel", "crates/contracts", "crates/testkit", "crates/devser
 # The shell needs a platform webview to build; everything else builds and tests anywhere.
 default-members = ["crates/kernel", "crates/contracts", "crates/testkit", "crates/devserver", "crates/host", "crates/accept", "plugins/*"]
 resolver = "2"
+# Patched copies of outside crates (see third_party/README.md); not members.
+exclude = ["third_party"]
 
 [workspace.package]
 version = "0.1.0"
@@ -39,3 +41,7 @@ opt-level = 1
 # The largest dependency by far: optimizing it takes over a gigabyte of memory.
 [profile.dev.package.rig-core]
 opt-level = 0
+
+# llama-cpp-4 0.12.0 does not build on Windows (MSVC); see third_party/README.md.
+[patch.crates-io]
+llama-cpp-4 = { path = "third_party/llama-cpp-4" }
