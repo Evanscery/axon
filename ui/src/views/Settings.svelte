@@ -88,7 +88,7 @@
     <Memory />
   </section>
 
-  {#if plugin("sip")?.state === "started"}
+  {#if plugin("sip")?.state === "started" && app.host?.plugins.some((p) => p.name.startsWith("call-"))}
     <section class="group">
       <h2>{t("settings-phone")}</h2>
       <Phone />

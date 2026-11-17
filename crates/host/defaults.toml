@@ -38,6 +38,15 @@ protocol = "openai"
 base_url = "http://127.0.0.1:11434/v1"
 location = "self-hosted"
 
+# Models inside the app (the `local` entry below). Allowed in every privacy mode.
+[entry.config.providers.device]
+protocol = "local"
+
+# Downloads and runs the models of the `device` provider. The app sets its folder.
+[[entry]]
+id = "local"
+name = "models-local"
+
 # The door through which the assistant reads settings and changes what it has learned.
 [[entry]]
 id = "config"

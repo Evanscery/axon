@@ -17,8 +17,8 @@ note = "model gateway: [providers.*] + [models.<role>] (vocabulary of hotaru-cal
 
 [[plugin]]
 name = "models-local"
-status = "planned"
-note = "in-process llama.cpp (llama-cpp-2), GGUF: Qwen3.5 small, Gemma 4 E-series; also runs Jev-style GGUF for judge-local"
+status = "implemented"
+note = "models inside the app: llama.cpp in-process (crate llama-cpp-4: chat templates, tool calls, lazy grammars), GGUF files downloaded on request with resume and checksum. The gateway reaches it as a provider with protocol local; the judge reads option probabilities from it (local.choose). Catalog in config: Qwen3.5 small, Gemma 4 E2B"
 
 [[plugin]]
 name = "models-litert"
@@ -266,6 +266,18 @@ note = "Proposal; made, or its state changed"
 
 # ── Capabilities ─────────────────────────────────────────────────────────────────────
 # Types are in crates/contracts, one module per domain.
+
+[[topic]]
+id = "local.delta"
+owner = "models-local"
+status = "implemented"
+note = "Delta{text}: text of a local.chat answer while it is written, under the call's corr; the gateway passes it on as models.delta"
+
+[[topic]]
+id = "local.model"
+owner = "models-local"
+status = "implemented"
+note = "Model: a download moved on, finished or failed, or a file was removed"
 
 [[capability]]
 id = "models.chat"
@@ -638,6 +650,42 @@ id = "call.dtmf"
 owner = "sip"
 status = "reserved"
 note = "press keys in a call (RFC 4733 telephone-event), for phone menus"
+
+[[capability]]
+id = "local.chat"
+owner = "models-local"
+status = "implemented"
+note = "Chat{model, messages, tools, ...} -> Reply; called by the gateway for providers with protocol local"
+
+[[capability]]
+id = "local.choose"
+owner = "models-local"
+status = "implemented"
+note = "Choose{model, messages, options} -> Chosen{probabilities}: next-token probabilities of the options; the judge's logprobs backend"
+
+[[capability]]
+id = "local.models"
+owner = "models-local"
+status = "implemented"
+note = "{} -> Vec<Model>: catalog and files on this device"
+
+[[capability]]
+id = "local.fetch"
+owner = "models-local"
+status = "implemented"
+note = "Ref{model} -> Model: start or continue a download"
+
+[[capability]]
+id = "local.cancel"
+owner = "models-local"
+status = "implemented"
+note = "Ref{model} -> Model: stop a download, keep what arrived"
+
+[[capability]]
+id = "local.remove"
+owner = "models-local"
+status = "implemented"
+note = "Ref{model} -> {}: delete a model's file"
 
 # ── Streams ──────────────────────────────────────────────────────────────────────────
 # Bytes between two plugins (kernel: Ctx::open_stream / take_stream). Same rule as above.

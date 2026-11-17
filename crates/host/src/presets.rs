@@ -12,7 +12,7 @@ pub struct Preset {
     pub keys: String,
     pub main: String,
     pub light: String,
-    /// `jev` or `model`.
+    /// `jev`, `model` or `local`.
     pub judge: String,
     #[serde(default)]
     pub jev_base_url: String,

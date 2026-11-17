@@ -1,0 +1,30 @@
+[package]
+name = "axon-models-local"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Models inside the app: GGUF files run in-process with llama.cpp, downloaded on request"
+
+[features]
+# The engine itself. Off by default so the plugin and its tests build anywhere without a
+# C++ toolchain; the host turns it on.
+llama = ["dep:llama-cpp-4"]
+
+[dependencies]
+axon-kernel.workspace = true
+axon-contracts.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+schemars.workspace = true
+tokio = { workspace = true, features = ["fs", "io-util"] }
+tracing.workspace = true
+reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
+sha2 = "0.10"
+# llama.cpp with its chat layer (templates, tool-call grammars and parsers). CPU only,
+# linked statically: no OpenMP runtime, no shared library to ship.
+llama-cpp-4 = { version = "0.12.0", default-features = false, optional = true }
+
+[dev-dependencies]
+axon-testkit.workspace = true
+sha2 = "0.10"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "io-util", "fs"] }

@@ -240,3 +240,149 @@ async fn the_privacy_mode_decides_which_providers_may_be_configured() {
     assert!(chat(&k, &request()).await.is_err());
     assert!(http.requests().is_empty(), "nothing was sent anywhere");
 }
+
+/// Stands where `models-local` is: answers `local.chat` with what the test set, saying
+/// it word by word under the call's id first.
+#[derive(Clone, Default)]
+struct Inside {
+    /// `None`: the model is not on the device.
+    words: std::sync::Arc<std::sync::Mutex<Option<Vec<&'static str>>>>,
+    asked: std::sync::Arc<std::sync::Mutex<Vec<Value>>>,
+}
+
+#[axon_kernel::async_trait]
+impl axon_kernel::Plugin for Inside {
+    fn manifest(&self) -> axon_kernel::Manifest {
+        axon_kernel::Manifest {
+            name: "models-local".into(),
+            version: "0".into(),
+            provides: vec![axon_contracts::local::CHAT.into()],
+            emits: vec![axon_contracts::local::TOPIC_DELTA.into()],
+            ..Default::default()
+        }
+    }
+
+    async fn start(&self, ctx: axon_kernel::Ctx) -> axon_kernel::Result<()> {
+        let (me, c) = (self.clone(), ctx.clone());
+        ctx.provide(axon_kernel::capability::FnCapability::new(
+            axon_contracts::local::CHAT,
+            "stand-in",
+            move |args: Value, cx: axon_kernel::capability::CallCx| {
+                let (me, c) = (me.clone(), c.clone());
+                async move {
+                    me.asked.lock().unwrap().push(args.clone());
+                    let Some(words) = me.words.lock().unwrap().clone() else {
+                        return Err(axon_kernel::Error::Refused("Small 1B is not on this device yet.".into()));
+                    };
+                    // Someone else's words, under another id, are on the bus too.
+                    c.emit_following(axon_contracts::local::TOPIC_DELTA, "another-call", json!({ "text": "NOT MINE" }))?;
+                    if args["stream"] == true {
+                        for word in &words {
+                            c.emit_following(axon_contracts::local::TOPIC_DELTA, cx.corr.as_deref().unwrap(), json!({ "text": word }))?;
+                        }
+                    }
+                    Ok(json!({ "message": { "role": "assistant", "content": words.concat() }, "stop": "end",
+                               "usage": { "input": 40, "output": 3, "cached": 30 } }))
+                }
+            },
+        ))
+    }
+}
+
+const INSIDE: &str = r#"
+[[entry]]
+id = "kernel"
+name = "kernel"
+[entry.config]
+privacy = "PRIVACY"
+
+[[entry]]
+id = "local"
+name = "models-local"
+
+[[entry]]
+id = "models"
+name = "models"
+
+[entry.config.providers.device]
+protocol = "local"
+
+[entry.config.providers.ds]
+protocol = "openai"
+base_url = "https://ds.invalid/v1"
+
+[entry.config.models.chat]
+provider = "device"
+model = "small"
+temperature = 0.2
+FALLBACK
+"#;
+
+async fn inside(http: &SequencedHttpClient, privacy: &str, fallback: &str) -> (Kernel, Inside) {
+    let (h, stand_in) = (http.clone(), Inside::default());
+    let s = stand_in.clone();
+    let k = Kernel::builder()
+        .plugin(move || s.clone())
+        .plugin(move || Models::with_http(DynHttpClient::new(h.clone())))
+        .build()
+        .unwrap();
+    k.secrets().set("models/providers.ds.api_key", "sk-ds").unwrap();
+    let text = INSIDE.replace("PRIVACY", privacy).replace("FALLBACK", fallback);
+    k.start(&[Layer::from_toml(LAYER_DEFAULT, &text).unwrap()]).await.unwrap();
+    (k, stand_in)
+}
+
+#[tokio::test]
+async fn a_model_inside_the_app_is_asked_without_the_network_even_when_nothing_may_leave() {
+    let http = SequencedHttpClient::new([]);
+    let (k, stand_in) = inside(&http, "on-device", "").await;
+    *stand_in.words.lock().unwrap() = Some(vec!["Not ", "yet", "."]);
+    let roles: Vec<RoleInfo> = serde_json::from_value(k.invoke(models::ROLES, json!({}), "ui").await.unwrap()).unwrap();
+    assert!(roles.iter().find(|r| r.role == "chat").unwrap().local);
+
+    let mut deltas = k.subscribe(models::TOPIC_DELTA);
+    let mut spent = k.subscribe(models::TOPIC_SPENT);
+    let mut req = request();
+    req.stream = true;
+    let res = chat(&k, &req).await.unwrap();
+    assert_eq!((res.message.content.as_str(), res.stop, res.provider.as_str(), res.model.as_str()), ("Not yet.", Stop::End, "device", "small"));
+    assert_eq!((res.usage.input, res.usage.output, res.usage.cached), (40, 3, 30));
+    // Its words reach the listeners as the gateway's own, and only its words.
+    let mut text = String::new();
+    while text != "Not yet." {
+        text.push_str(deltas.recv().await.unwrap().payload["text"].as_str().unwrap());
+    }
+    // It was asked with the whole request and the role's temperature.
+    let asked = stand_in.asked.lock().unwrap()[0].clone();
+    assert_eq!((asked["model"].as_str(), asked["max_tokens"].as_u64(), asked["stream"].as_bool()), (Some("small"), Some(300), Some(true)));
+    assert!((asked["temperature"].as_f64().unwrap() - 0.2).abs() < 1e-6);
+    assert_eq!((asked["messages"].as_array().unwrap().len(), asked["tools"][0]["name"].as_str()), (4, Some("mail_search")));
+    // The ledger has the call, at no price.
+    let ev = spent.recv().await.unwrap();
+    assert_eq!((ev.payload["provider"].as_str(), ev.payload["usd"].as_f64()), (Some("device"), None));
+
+    // Without streaming nothing is passed on.
+    req.stream = false;
+    chat(&k, &req).await.unwrap();
+    assert!(tokio::time::timeout(std::time::Duration::from_millis(100), deltas.recv()).await.is_err());
+
+    // A model that is not there says so; the error carries its words.
+    *stand_in.words.lock().unwrap() = None;
+    let err = chat(&k, &req).await.unwrap_err().to_string();
+    assert!(err.contains("device/small") && err.contains("not on this device yet"), "{err}");
+}
+
+#[tokio::test]
+async fn a_model_inside_the_app_can_fall_back_to_one_outside() {
+    let http = SequencedHttpClient::new([openai_reply(json!("from outside"), Value::Null, "stop")]);
+    let (k, stand_in) = inside(&http, "cloud", "fallback = [{ provider = \"ds\", model = \"ds-chat\" }]").await;
+    let res = chat(&k, &request()).await.unwrap();
+    assert_eq!((res.message.content.as_str(), res.provider.as_str()), ("from outside", "ds"));
+    // Asked once: a model that is missing is not asked again.
+    assert_eq!(stand_in.asked.lock().unwrap().len(), 1);
+
+    // With that fallback configured, the on-device mode does not start the gateway.
+    let (k, _) = inside(&http, "on-device", "fallback = [{ provider = \"ds\", model = \"ds-chat\" }]").await;
+    let report = k.reports().into_iter().find(|r| r.id == "models").unwrap();
+    assert_eq!(serde_json::to_value(&report.status).unwrap()["why"].as_str(), Some("privacy"));
+}

@@ -25,6 +25,11 @@ jobs:
     env:
       # aws-lc ships its assembly prebuilt for Windows; no NASM on the runner needed.
       AWS_LC_SYS_PREBUILT_NASM: "1"
+      # The C and C++ code (llama.cpp above all) may use AVX2: every PC Windows 11 runs
+      # on has it. Without it llama.cpp is built for SSE4.2 and answers several times
+      # slower.
+      CFLAGS_x86_64_pc_windows_msvc: /arch:AVX2
+      CXXFLAGS_x86_64_pc_windows_msvc: /arch:AVX2
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -79,7 +84,14 @@ jobs:
           cache: npm
       - run: npm ci
       - name: NDK
-        run: echo "NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+        run: |
+          echo "NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+          # llama.cpp's build finds the NDK through ANDROID_NDK: a wrapper that lowers the
+          # processor it compiles for (see the file).
+          echo "AXON_REAL_NDK=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK=$GITHUB_WORKSPACE/tools/ndk-shim" >> "$GITHUB_ENV"
+          echo "BINDGEN_EXTRA_CLANG_ARGS_aarch64_linux_android=--sysroot=$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot" >> "$GITHUB_ENV"
+          sudo apt-get install -y --no-install-recommends libclang-dev
       # The release key is never in the tree. With the repository secrets
       # ANDROID_KEYSTORE_B64 and ANDROID_KEYSTORE_PASSWORD (alias "axon") the APK is signed
       # for release; without them it is signed with a key made for this run only, which
@@ -106,6 +118,12 @@ jobs:
           } > src-tauri/gen/android/keystore.properties
       - name: APK
         run: npx tauri android build --apk --target aarch64 --ci
+      # The flags llama.cpp was compiled with: the wrapper's -march must be among them.
+      - name: llama.cpp for phones in use
+        run: |
+          cache=$(find target -path '*llama-cpp-sys-4*' -name CMakeCache.txt | head -1)
+          grep -E '^CMAKE_(C|CXX)_FLAGS(_RELEASE)?:' "$cache"
+          grep -q 'CMAKE_C_FLAGS_RELEASE:STRING=.*armv8.2-a+dotprod' "$cache"
       - uses: actions/upload-artifact@v4
         with:
           name: axon-android
