@@ -10,6 +10,7 @@
   import Evolution from "./Evolution.svelte";
   import Phone from "./Phone.svelte";
   import SchemaForm from "./SchemaForm.svelte";
+  import OnDevice from "./OnDevice.svelte";
 
   const modes = ["cloud", "self-hosted", "on-device"] as const;
 
@@ -117,12 +118,20 @@
         <div><button class="btn quiet" onclick={() => (changing = false)}>{t("cancel")}</button></div>
       {:else}
         <div class="spread">
-          <p>{service?.provider}<span class="muted"> {service?.model}</span></p>
+          <p>{service?.provider === "device" ? t("setup-device") : service?.provider}<span class="muted"> {service?.model}</span></p>
           <button class="btn" onclick={() => (changing = true)}>{t("settings-change")}</button>
         </div>
       {/if}
     </div>
   </section>
+
+  {#if plugin("local")?.state === "started"}
+    <section class="group">
+      <h2>{t("settings-device")}</h2>
+      <p class="small muted">{t("settings-device-note")}</p>
+      <OnDevice />
+    </section>
+  {/if}
 
   <section class="group">
     <h2>{t("settings-privacy")}</h2>

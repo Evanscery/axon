@@ -28,6 +28,18 @@ the Python side of the wire meet. CI sets it on Linux and in a Windows job (`win
 which also runs the line's tests there. No test reaches Soniox, Fish, a phone service or a
 model; a call to a real number is a paid run and needs a go-ahead like any other.
 
+The models inside the app (`axon-models-local`) are tested in two layers. Without the
+`llama` feature the tests drive the plugin with a scripted engine and a loopback file
+server: download, resume with a Range header, a damaged file, a 404, streaming, stopping
+when the caller goes away, choosing. `cargo test -p axon-models-local --features llama`
+also compiles llama.cpp (needs cmake and libclang, so CI only) and runs
+`tests/engine.rs` against real files named by two variables: `AXON_LOCAL_GGUF` (any
+model: load, limits, prefix reuse, stop, choose) and `AXON_LOCAL_CHAT_GGUF` (a chat model
+that answers, calls a tool, reads the tool's result and picks the urgent mail). The CI job
+`local-engine` runs both with stories260K and Qwen3.5 0.8B on the runner's CPU, and
+`windows-calls` runs the first with the AVX2 flags the installer uses. Nothing is paid
+for.
+
 CI (.github/workflows/ci.yml) runs exactly this on every push to main, and on any branch
 when started by hand (`gh workflow run ci.yml --ref <branch>`). The dev box builds inside
 a memory limit (`tools/cargo-nice`) that the model gateway's dependencies can exceed, so
