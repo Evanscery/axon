@@ -107,3 +107,8 @@ name = "sip"
 [[entry]]
 id = "voice"
 name = "call-pipecat"
+
+# Tools of MCP servers: none until the user adds a server in the settings.
+[[entry]]
+id = "mcp"
+name = "mcp-client"

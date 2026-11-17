@@ -270,3 +270,29 @@ phone-announce = Say at the start of a call that it is an AI assistant
 phone-announce-note = Even when this is off, it never denies it when asked.
 phone-instructions = How to behave on calls
 phone-remove = Remove the line
+
+# Connected tools (MCP servers)
+settings-tools = Connected tools
+settings-tools-note = Services that offer tools over MCP (Model Context Protocol). The assistant can use their tools in conversations and in the work it does on its own.
+tools-none = No service connected yet.
+tools-add = Connect a service
+tools-kind-url = Address
+tools-kind-program = Program on this computer
+tools-url = Server address
+tools-command = Program
+tools-args = Arguments
+tools-token = Access token (if the service asks for one)
+tools-token-note = Sent to this server only, as its access key.
+tools-token-program-note = Handed to the program in the environment variable below.
+tools-token-env = Environment variable for the token
+tools-name = Name
+tools-name-note = Short name shown to the assistant in front of each tool: lowercase letters, digits, - and _.
+tools-connect = Connect
+tools-on = In use
+tools-state-off = Not in use
+tools-state-connecting = Connecting
+tools-state-ready = { $count ->
+    [one] Connected, 1 tool
+   *[other] Connected, { $count } tools
+}
+tools-state-failed = Cannot connect. Trying again

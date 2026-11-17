@@ -5,6 +5,7 @@
   import { languages, locale, t } from "../lib/i18n.svelte";
   import Setup from "./Setup.svelte";
   import MailAccounts from "./MailAccounts.svelte";
+  import McpServers from "./McpServers.svelte";
   import Memory from "./Memory.svelte";
   import Skills from "./Skills.svelte";
   import Evolution from "./Evolution.svelte";
@@ -84,6 +85,14 @@
     <MailAccounts />
   </section>
 
+  {#if plugin("mcp")}
+    <section class="group">
+      <h2>{t("settings-tools")}</h2>
+      <p class="small muted">{t("settings-tools-note")}</p>
+      <McpServers />
+    </section>
+  {/if}
+
   <section class="group">
     <h2>{t("settings-memory")}</h2>
     <Memory />
@@ -118,7 +127,7 @@
         <div><button class="btn quiet" onclick={() => (changing = false)}>{t("cancel")}</button></div>
       {:else}
         <div class="spread">
-          <p>{service?.provider === "device" ? t("setup-device") : service?.provider}<span class="muted"> {service?.model}</span></p>
+          <p>{service?.provider === "device" ? t("setup-device") : service?.provider}{" "}<span class="muted">{service?.model}</span></p>
           <button class="btn" onclick={() => (changing = true)}>{t("settings-change")}</button>
         </div>
       {/if}

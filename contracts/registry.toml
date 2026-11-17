@@ -120,8 +120,8 @@ note = "Bluetooth hands-free bridge on Windows (real SIM number); feasibility un
 
 [[plugin]]
 name = "mcp-client"
-status = "planned"
-note = "third-party tools from MCP servers (rmcp): HTTP on both platforms, stdio on Windows"
+status = "implemented"
+note = "tools of MCP servers (rmcp client): Streamable HTTP on every platform, programs over stdio on desktops; each tool is a capability mcp.<server>.<tool> while its server is reachable"
 
 [[plugin]]
 name = "sync"
@@ -278,6 +278,12 @@ id = "local.model"
 owner = "models-local"
 status = "implemented"
 note = "Model: a download moved on, finished or failed, or a file was removed"
+
+[[topic]]
+id = "mcpc.server"
+owner = "mcp-client"
+status = "implemented"
+note = "Server: an MCP server connected, failed, or its tools changed"
 
 [[capability]]
 id = "models.chat"
@@ -686,6 +692,18 @@ id = "local.remove"
 owner = "models-local"
 status = "implemented"
 note = "Ref{model} -> {}: delete a model's file"
+
+[[capability]]
+id = "mcp.*"
+owner = "mcp-client"
+status = "implemented"
+note = "family: one capability mcp.<server>.<tool> per tool of a reachable MCP server, registered and withdrawn while running"
+
+[[capability]]
+id = "mcpc.servers"
+owner = "mcp-client"
+status = "implemented"
+note = "{} -> Servers: each configured MCP server, its state and tools; whether programs can be servers here"
 
 # ── Streams ──────────────────────────────────────────────────────────────────────────
 # Bytes between two plugins (kernel: Ctx::open_stream / take_stream). Same rule as above.

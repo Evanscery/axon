@@ -23,7 +23,7 @@ async fn a_fresh_install_starts_every_plugin_and_waits_for_the_wizard() {
         assert_eq!(p["state"], "started", "{p}");
         assert!(p["schema"].is_object(), "{id} has a settings schema");
     }
-    for id in ["config", "skills", "reflect", "sip", "voice"] {
+    for id in ["config", "skills", "reflect", "sip", "voice", "mcp"] {
         assert_eq!(plugin(&state, id)["state"], "started", "{id}");
     }
     let presets = host.call("presets", Value::Null).await.unwrap();

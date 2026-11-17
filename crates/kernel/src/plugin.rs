@@ -38,7 +38,7 @@ pub enum Runtime {
     /// Rust, compiled into the kernel's process.
     #[default]
     Native,
-    /// Tools from an MCP server.
+    /// Brings in the tools of MCP servers (`mcp-client`), as capabilities of its own.
     Mcp,
     /// Its own process, speaking the bus envelope over stdio (Windows).
     Sidecar,
@@ -54,7 +54,9 @@ pub struct Manifest {
     pub name: String,
     pub version: String,
     /// Capabilities it may register. Each must be in `contracts/registry.toml` under
-    /// this plugin.
+    /// this plugin. A family `prefix.*` covers any name under the prefix, for names only
+    /// known while running (the tools of an MCP server); the family is what the registry
+    /// lists.
     #[serde(default)]
     pub provides: Vec<String>,
     /// Topics it may emit. Same rule.
@@ -76,6 +78,15 @@ pub struct Manifest {
     /// `x-level: basic | advanced` and `x-label` / `x-help` message ids.
     #[serde(default)]
     pub config_schema: Value,
+}
+
+/// Whether `provides` entry `declared` lets a plugin register `name`: the name itself,
+/// or a family `prefix.*` with something after the prefix.
+pub fn covers(declared: &str, name: &str) -> bool {
+    match declared.strip_suffix('*') {
+        Some(prefix) if prefix.ends_with('.') => name.len() > prefix.len() && name.starts_with(prefix),
+        _ => declared == name,
+    }
 }
 
 #[async_trait]
@@ -129,13 +140,19 @@ impl Ctx {
 
     pub fn provide(&self, cap: Arc<dyn Capability>) -> Result<()> {
         let name = cap.spec().name;
-        if !self.manifest.provides.contains(&name) {
+        if !self.manifest.provides.iter().any(|p| covers(p, &name)) {
             return Err(Error::Contract(format!(
                 "{} registers {name}, which its manifest does not list under provides",
                 self.manifest.name
             )));
         }
         self.caps.register(&self.id, cap)
+    }
+
+    /// Takes back one capability this instance provides; others stay. For capabilities
+    /// that come and go while it runs. Gone already is not an error.
+    pub fn withdraw(&self, capability: &str) {
+        self.caps.unregister(&self.id, capability);
     }
 
     pub fn emit(&self, topic: &str, payload: Value) -> Result<Arc<Event>> {
@@ -221,5 +238,21 @@ impl Ctx {
     /// `(owner, spec)` of every capability currently provided, for the agent's tool list.
     pub fn capabilities(&self) -> Vec<(String, crate::capability::CapSpec)> {
         self.caps.list()
+    }
+}
+
+#[cfg(test)]
+mod family_tests {
+    use super::covers;
+
+    #[test]
+    fn a_family_covers_the_names_under_it_only() {
+        assert!(covers("mcp.*", "mcp.github.search"));
+        assert!(covers("mcp.*", "mcp.x"));
+        assert!(!covers("mcp.*", "mcp."));
+        assert!(!covers("mcp.*", "mcpx.y"));
+        assert!(!covers("mcp*", "mcpx"));
+        assert!(covers("mail.read", "mail.read"));
+        assert!(!covers("mail.read", "mail.reads"));
     }
 }

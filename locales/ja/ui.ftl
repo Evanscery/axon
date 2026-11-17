@@ -263,3 +263,26 @@ phone-announce = 通話の最初に AI アシスタントだと伝える
 phone-announce-note = オフでも、聞かれたときに否定することはありません。
 phone-instructions = 通話でのふるまい
 phone-remove = 回線を削除
+
+# 接続したツール（MCP サーバー）
+settings-tools = 接続したツール
+settings-tools-note = MCP（Model Context Protocol）でツールを提供するサービスです。アシスタントは会話の中でも、自分で進める作業の中でもそのツールを使えます。
+tools-none = まだ何も接続していません。
+tools-add = サービスを接続
+tools-kind-url = アドレス
+tools-kind-program = このパソコンのプログラム
+tools-url = サーバーのアドレス
+tools-command = プログラム
+tools-args = 引数
+tools-token = アクセストークン（サービスが求める場合）
+tools-token-note = このサーバーにだけ、アクセスキーとして送ります。
+tools-token-program-note = 下の環境変数でプログラムに渡します。
+tools-token-env = トークンを入れる環境変数
+tools-name = 名前
+tools-name-note = アシスタントに見える各ツール名の前に付く短い名前です。小文字・数字・- と _ が使えます。
+tools-connect = 接続
+tools-on = 使用中
+tools-state-off = 使っていません
+tools-state-connecting = 接続しています
+tools-state-ready = 接続済み、ツール { $count } 個
+tools-state-failed = 接続できません。もう一度試します

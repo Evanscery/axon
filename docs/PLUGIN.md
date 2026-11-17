@@ -14,7 +14,10 @@ writing anything.
    come from `crates/contracts`; a plugin never invents a name that is not in the
    registry under its own name (the kernel refuses to start it). What cannot be JSON
    (the audio of a call) goes through a byte stream, named in the registry the same way:
-   its owner opens it, one other plugin takes the far end.
+   its owner opens it, one other plugin takes the far end. Names known only while running
+   (the tools of an MCP server) are a family: the manifest and the registry list
+   `prefix.*`, the plugin registers names under it and takes them back with
+   `ctx.withdraw`.
 4. No test calls a real model, mail server or any network service. Use the fakes in
    `crates/testkit` (FakeJudge, FakeAgent, FakeModel, and `Stub` for any other plugin)
    or a scripted local server.
@@ -80,7 +83,8 @@ Ctx (Clone):
   ctx.store                      // Store: .migrate("ns", &["CREATE TABLE …"])?, .with(|conn| …)?
   ctx.i18n                       // Arc<I18n>
   ctx.privacy                    // PrivacyMode
-  ctx.provide(cap)?              // cap must be in manifest.provides
+  ctx.provide(cap)?              // cap must be in manifest.provides (or a family `x.*` there)
+  ctx.withdraw("mcp.notes.echo") // takes back one capability this instance provides
   ctx.emit(topic, payload)?      // topic must be in manifest.emits
   ctx.subscribe("mail.received") // Subscription; .recv().await -> Option<Arc<Event>>
   ctx.has("judge.decide")
