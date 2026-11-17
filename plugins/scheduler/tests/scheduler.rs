@@ -185,3 +185,56 @@ async fn only_the_user_can_schedule_a_direct_capability_call() {
     let runs = s.runs(1).await;
     assert_eq!((runs[0].kind, runs[0].input.as_str()), (RunKind::Reflect, "called directly"));
 }
+
+/// What the shell of a phone relies on: it is told when the next task is due, and when
+/// the alarm wakes the device, the scheduler fires at once and says when it is done.
+#[tokio::test]
+async fn the_shell_is_told_when_to_wake_and_a_check_fires_what_is_due() {
+    let clock = Arc::new(AtomicI64::new(tokyo("2026-11-16T07:00")));
+    let agent = FakeAgent::new(|_| Scripted::default());
+    let (a, c) = (agent.clone(), clock.clone());
+    let k = Kernel::builder()
+        .plugin(move || a.clone())
+        .plugin(move || {
+            let c = c.clone();
+            Scheduler::with_clock(move || c.load(Ordering::SeqCst))
+        })
+        .build()
+        .unwrap();
+    let mut next = k.subscribe(schedule::TOPIC_NEXT);
+    // The device sleeps: the scheduler's own timer would not look for an hour.
+    let layer = Layer::from_toml(
+        LAYER_DEFAULT,
+        "[[entry]]\nid = \"agent\"\nname = \"agent\"\n\
+         [[entry]]\nid = \"scheduler\"\nname = \"scheduler\"\n[entry.config]\ntimezone = \"Asia/Tokyo\"\npoll_seconds = 3600\n",
+    )
+    .unwrap();
+    k.start(&[layer]).await.unwrap();
+    let told = |e: Option<std::sync::Arc<axon_kernel::Event>>| -> schedule::Next {
+        serde_json::from_value(e.expect("the bus").payload.clone()).unwrap()
+    };
+    assert_eq!(told(soon(&mut next).await), schedule::Next { at: None }, "nothing to wake for");
+
+    k.invoke(schedule::ADD, json!({ "title": "Inbox", "when": { "at": "2026-11-16T08:00" }, "prompt": "Summarise." }), "ui")
+        .await
+        .unwrap();
+    assert_eq!(told(soon(&mut next).await).at, Some(tokyo("2026-11-16T08:00")));
+
+    // The alarm rings at 08:00.
+    clock.store(tokyo("2026-11-16T08:00"), Ordering::SeqCst);
+    let checked: schedule::Checked =
+        serde_json::from_value(k.invoke(schedule::CHECK, json!({ "wait_seconds": 5 }), "shell").await.unwrap()).unwrap();
+    assert_eq!(checked, schedule::Checked { fired: 1, idle: true });
+    assert_eq!(agent.runs().len(), 1);
+    assert_eq!(told(soon(&mut next).await), schedule::Next { at: None });
+
+    // Nothing more is due: a check fires nothing.
+    let again: schedule::Checked =
+        serde_json::from_value(k.invoke(schedule::CHECK, json!({}), "shell").await.unwrap()).unwrap();
+    assert_eq!(again, schedule::Checked { fired: 0, idle: true });
+    k.stop().await;
+}
+
+async fn soon(next: &mut axon_kernel::Subscription) -> Option<std::sync::Arc<axon_kernel::Event>> {
+    tokio::time::timeout(Duration::from_secs(2), next.recv()).await.expect("told in time")
+}

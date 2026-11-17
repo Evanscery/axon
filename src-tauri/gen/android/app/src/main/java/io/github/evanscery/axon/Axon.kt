@@ -1,5 +1,6 @@
 package io.github.evanscery.axon
 
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -7,6 +8,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.annotation.Keep
@@ -49,6 +51,84 @@ object Axon {
   }
 
   private external fun open(context: Context, dir: String, locale: String)
+
+  /** Tells the assistant that the alarm of a scheduled task woke the phone. */
+  private external fun woke()
+
+  /** The time of the alarm last asked for, -1 for none. */
+  @Volatile
+  private var nextAt = -1L
+  private var lock: PowerManager.WakeLock? = null
+
+  private fun alarm(context: Context): PendingIntent =
+    PendingIntent.getBroadcast(
+      context, 0, Intent(context, AlarmReceiver::class.java),
+      PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+  /** Called by the assistant: the next scheduled task is due at `at` (ms since the epoch); -1: none. */
+  @Keep
+  fun wakeAt(at: Long) {
+    nextAt = at
+    val alarms = app.getSystemService(AlarmManager::class.java)
+    if (at < 0) {
+      alarms.cancel(alarm(app))
+    } else if (exactAlarms()) {
+      alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarm(app))
+    } else {
+      // Without the user's permission Android rings a while later, within minutes.
+      alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarm(app))
+    }
+  }
+
+  /** The alarm again, after the permission changed. */
+  fun rearm() {
+    if (nextAt >= 0) wakeAt(nextAt)
+  }
+
+  /** Keeps the phone awake for the scheduled work, at most ten minutes. */
+  @Synchronized
+  fun hold(context: Context) {
+    val power = context.applicationContext.getSystemService(Context.POWER_SERVICE) as PowerManager
+    val held = lock ?: power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "axon:scheduled").also {
+      it.setReferenceCounted(false)
+      lock = it
+    }
+    held.acquire(10 * 60 * 1000L)
+  }
+
+  /** The alarm rang and the assistant is open. */
+  fun awake() {
+    if (started) woke() else release()
+  }
+
+  /** Called by the assistant: the work the alarm woke the phone for is done. */
+  @Keep
+  @Synchronized
+  fun release() {
+    lock?.let { if (it.isHeld) it.release() }
+  }
+
+  /** Called by the assistant: whether alarms ring on the minute (Android 12 on asks the user). */
+  @Keep
+  fun exactAlarms(): Boolean =
+    Build.VERSION.SDK_INT < 31 || app.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
+
+  /** Called by the assistant: opens the system's page that allows alarms on the minute. */
+  @Keep
+  fun askExactAlarms() {
+    if (Build.VERSION.SDK_INT < 31) return
+    val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${app.packageName}"))
+      .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    try {
+      app.startActivity(intent)
+    } catch (e: Exception) {
+      app.startActivity(
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${app.packageName}"))
+          .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      )
+    }
+  }
 
   private fun manager() = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 

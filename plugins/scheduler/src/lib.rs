@@ -13,7 +13,7 @@
 mod time;
 
 use axon_contracts::agent::{self, caller_kind, RunKind, RunRequest};
-use axon_contracts::schedule::{self, Fired, Task, When};
+use axon_contracts::schedule::{self, Check, Checked, Fired, Next, Task, When};
 use axon_kernel::capability::FnCapability;
 use axon_kernel::envelope::{new_id, now_ms};
 use axon_kernel::{async_trait, json, Ctx, Egress, Error, FluentValue, Manifest, Plugin, Result, Value};
@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use time::Zone;
-use tokio::sync::Notify;
+use tokio::sync::{watch, Notify};
 use tokio::task::JoinHandle;
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -94,6 +94,15 @@ fn invalid(message: impl Into<String>) -> Error {
     Error::InvalidArgs { capability: schedule::ADD.into(), message: message.into() }
 }
 
+/// Counts a fired task as finished when it is dropped.
+struct Done(watch::Sender<usize>);
+
+impl Drop for Done {
+    fn drop(&mut self) {
+        self.0.send_modify(|n| *n = n.saturating_sub(1));
+    }
+}
+
 struct Inner {
     ctx: Ctx,
     cfg: SchedulerConfig,
@@ -101,6 +110,10 @@ struct Inner {
     clock: Clock,
     changed: Notify,
     running: Arc<Mutex<Vec<JoinHandle<()>>>>,
+    /// Fired tasks still running.
+    active: watch::Sender<usize>,
+    /// The soonest due time last told; none before the first look.
+    told: Mutex<Option<Option<i64>>>,
 }
 
 impl Inner {
@@ -247,23 +260,42 @@ impl Inner {
 
     /// Fires everything that is due and returns how long to sleep.
     fn tick(self: &Arc<Self>) -> Result<Duration> {
+        self.look().map(|(wait, _)| wait)
+    }
+
+    /// `tick`, and how many tasks it fired.
+    fn look(self: &Arc<Self>) -> Result<(Duration, usize)> {
         let now = (self.clock)();
         let due: Vec<String> = self.ctx.store.with(|db| {
             let mut stmt = db.prepare("SELECT id FROM schedule_tasks WHERE paused = 0 AND next <= ?1 ORDER BY next, id")?;
             let rows = stmt.query_map([now], |r| r.get(0))?;
             Ok(rows.collect::<std::result::Result<Vec<_>, _>>()?)
         })?;
+        let mut fired = 0;
         for id in due {
             if let Some(task) = self.stored(&id)? {
                 self.fire(task, now)?;
+                fired += 1;
             }
         }
         let soonest: Option<i64> = self.ctx.store.with(|db| {
             Ok(db.query_row("SELECT min(next) FROM schedule_tasks WHERE paused = 0", [], |r| r.get(0))?)
         })?;
+        let changed = self.told.lock().unwrap().replace(soonest) != Some(soonest);
+        if changed {
+            self.ctx.emit(schedule::TOPIC_NEXT, serde_json::to_value(Next { at: soonest })?)?;
+        }
         let poll = (self.cfg.poll_seconds.max(0.01) * 1000.0) as i64;
         let wait = soonest.map_or(poll, |t| t - (self.clock)()).clamp(5, poll);
-        Ok(Duration::from_millis(wait as u64))
+        Ok((Duration::from_millis(wait as u64), fired))
+    }
+
+    /// Looks now; with a wait, answers once nothing fired is running any more.
+    async fn check(self: &Arc<Self>, args: Check) -> Result<Checked> {
+        let (_, fired) = self.look()?;
+        let mut active = self.active.subscribe();
+        let idle = tokio::time::timeout(Duration::from_secs(args.wait_seconds), active.wait_for(|n| *n == 0)).await;
+        Ok(Checked { fired, idle: matches!(idle, Ok(Ok(_))) })
     }
 
     fn fire(self: &Arc<Self>, task: Task, now: i64) -> Result<()> {
@@ -290,7 +322,10 @@ impl Inner {
         self.ctx.emit(schedule::TOPIC_FIRED, serde_json::to_value(&fired)?)?;
 
         let this = self.clone();
+        self.active.send_modify(|n| *n += 1);
         let handle = tokio::spawn(async move {
+            // Counted down also when the task is aborted.
+            let _done = Done(this.active.clone());
             let outcome = match &task.call {
                 Some(call) => this
                     .ctx
@@ -331,8 +366,8 @@ impl Plugin for Scheduler {
         Manifest {
             name: "scheduler".into(),
             version: env!("CARGO_PKG_VERSION").into(),
-            provides: [schedule::ADD, schedule::REMOVE, schedule::LIST].map(String::from).to_vec(),
-            emits: vec![schedule::TOPIC_FIRED.into()],
+            provides: [schedule::ADD, schedule::REMOVE, schedule::LIST, schedule::CHECK].map(String::from).to_vec(),
+            emits: vec![schedule::TOPIC_FIRED.into(), schedule::TOPIC_NEXT.into()],
             egress: Egress::None,
             config_schema: serde_json::to_value(schemars::schema_for!(SchedulerConfig)).unwrap_or(Value::Null),
             ..Default::default()
@@ -366,6 +401,8 @@ impl Plugin for Scheduler {
             clock: self.clock.clone(),
             changed: Notify::new(),
             running: self.tasks.clone(),
+            active: watch::channel(0).0,
+            told: Mutex::new(None),
         });
 
         let i = inner.clone();
@@ -399,6 +436,16 @@ impl Plugin for Scheduler {
             move |_: NoArgs, _cx| {
                 let i = i.clone();
                 async move { Ok(serde_json::to_value(i.list()?)?) }
+            },
+        ))?;
+
+        let i = inner.clone();
+        ctx.provide(FnCapability::new(
+            schedule::CHECK,
+            "Look at the clock now and fire what is due (the device woke for a task).",
+            move |args: Check, _cx| {
+                let i = i.clone();
+                async move { Ok(serde_json::to_value(i.check(args).await?)?) }
             },
         ))?;
 

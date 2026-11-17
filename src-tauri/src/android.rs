@@ -6,9 +6,17 @@
 //! `open` below, from whichever comes first, the activity or the foreground service.
 //!
 //!   Kotlin → Rust   Axon.open(context, dir, locale)
+//!                   Axon.woke()              the alarm of a scheduled task rang
 //!   Rust → Kotlin   Axon.ready(...)          the texts of the notification channels
 //!                   Axon.show(title, body, level)
 //!                   Axon.unrestricted() / Axon.askUnrestricted()
+//!                   Axon.wakeAt(ms)          the alarm for the next task (-1: none)
+//!                   Axon.release()           the work the alarm woke us for is done
+//!                   Axon.exactAlarms() / Axon.askExactAlarms()
+//!
+//! When the phone sleeps, the CPU stops and no timer of ours runs: the scheduler says
+//! when its next task is due (`schedule.next`), Android's alarm wakes the phone then,
+//! holding it awake until the task has run (`schedule.check`).
 //!
 //! HTTPS certificates are checked by Android's own trust store, which needs the app's
 //! context; it is handed over here, before the assistant makes its first connection.
@@ -87,6 +95,43 @@ pub fn show(title: &str, body: &str, urgency: &str) {
             jni_sig!("(Ljava/lang/String;Ljava/lang/String;I)V"),
             &[(&title).into(), (&body).into(), JValue::Int(level)],
         )?;
+        Ok(())
+    });
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_evanscery_axon_Axon_woke<'caller>(_env: EnvUnowned<'caller>, _this: JObject<'caller>) {
+    tauri::async_runtime::spawn(async {
+        super::woke().await;
+        release();
+    });
+}
+
+/// Sets the alarm for the next scheduled task, or clears it.
+pub fn wake_at(at: Option<i64>) {
+    with_axon(|env, axon| {
+        env.call_method(axon, jni_str!("wakeAt"), jni_sig!("(J)V"), &[JValue::Long(at.unwrap_or(-1))])?;
+        Ok(())
+    });
+}
+
+/// Lets the phone sleep again.
+fn release() {
+    with_axon(|env, axon| {
+        env.call_method(axon, jni_str!("release"), jni_sig!("()V"), &[])?;
+        Ok(())
+    });
+}
+
+/// Whether alarms ring on the minute (Android 12 on asks the user).
+pub fn exact_alarms() -> Option<bool> {
+    with_axon(|env, axon| env.call_method(axon, jni_str!("exactAlarms"), jni_sig!("()Z"), &[])?.z())
+}
+
+/// Opens the system's page that allows alarms on the minute.
+pub fn ask_exact_alarms() {
+    with_axon(|env, axon| {
+        env.call_method(axon, jni_str!("askExactAlarms"), jni_sig!("()V"), &[])?;
         Ok(())
     });
 }

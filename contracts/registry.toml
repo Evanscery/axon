@@ -211,6 +211,12 @@ status = "implemented"
 note = "Fired"
 
 [[topic]]
+id = "schedule.next"
+owner = "scheduler"
+status = "implemented"
+note = "Next {at}: the soonest due time changed; the shell wakes the device then (Android exact alarm)"
+
+[[topic]]
 id = "mail.received"
 owner = "mail-imap"
 status = "implemented"
@@ -410,6 +416,12 @@ id = "schedule.list"
 owner = "scheduler"
 status = "implemented"
 note = "-> Vec<Task>; model tool"
+
+[[capability]]
+id = "schedule.check"
+owner = "scheduler"
+status = "implemented"
+note = "Check {wait_seconds} -> Checked {fired, idle}; for the shell when the device woke for a task; not a model tool"
 
 [[capability]]
 id = "agent.digest"

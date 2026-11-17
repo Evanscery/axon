@@ -88,6 +88,22 @@ async fn forward(host: Arc<Host>) {
             let text = |key: &str| event.payload[key].as_str().unwrap_or_default();
             announce(app.as_ref(), text("title"), text("body"), text("urgency"));
         }
+        #[cfg(target_os = "android")]
+        if event.topic == "schedule.next" {
+            android::wake_at(event.payload["at"].as_i64());
+        }
+    }
+}
+
+/// The phone woke for a scheduled task: the scheduler looks now, and the phone stays
+/// awake until what it fired has run (at most nine minutes; Android's own limit is ten).
+#[cfg(target_os = "android")]
+async fn woke() {
+    let Some(host) = HOST.lock().await.clone() else { return };
+    let checked = host.kernel().invoke("schedule.check", json!({ "wait_seconds": 540 }), "shell").await;
+    match checked {
+        Ok(c) => tracing::info!(fired = %c["fired"], idle = %c["idle"], "woken for the scheduled tasks"),
+        Err(e) => tracing::warn!(error = %e, "woken, but the scheduler could not look"),
     }
 }
 
@@ -117,7 +133,7 @@ async fn rpc(app: AppHandle, method: String, params: Value) -> Result<Value, Val
 
 /// What depends on the device. A desktop: `{autostart}`, whether the app starts with the
 /// system. Android: `{background}`, whether the system lets the app work while the phone
-/// sleeps.
+/// sleeps, and `{alarms}`, whether scheduled tasks wake it on the minute.
 #[tauri::command]
 fn shell_state(app: AppHandle) -> Value {
     #[cfg(desktop)]
@@ -128,10 +144,14 @@ fn shell_state(app: AppHandle) -> Value {
     #[cfg(target_os = "android")]
     {
         let _ = app;
-        match android::unrestricted() {
-            Some(on) => json!({ "background": on }),
-            None => json!({}),
+        let mut state = json!({});
+        if let Some(on) = android::unrestricted() {
+            state["background"] = json!(on);
         }
+        if let Some(on) = android::exact_alarms() {
+            state["alarms"] = json!(on);
+        }
+        state
     }
     #[cfg(all(mobile, not(target_os = "android")))]
     {
@@ -145,6 +165,13 @@ fn shell_state(app: AppHandle) -> Value {
 fn ask_background() {
     #[cfg(target_os = "android")]
     android::ask_unrestricted();
+}
+
+/// Android: opens the system's page that lets alarms ring on the minute.
+#[tauri::command]
+fn ask_alarms() {
+    #[cfg(target_os = "android")]
+    android::ask_exact_alarms();
 }
 
 /// The end of the app's own log, for the diagnostics in the advanced settings.
@@ -265,7 +292,7 @@ pub fn run() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![rpc, shell_state, set_autostart, ask_background, log_tail])
+        .invoke_handler(tauri::generate_handler![rpc, shell_state, set_autostart, ask_background, ask_alarms, log_tail])
         .run(tauri::generate_context!())
         .expect("the Axon window could not be created");
 }
