@@ -25,16 +25,27 @@
   const clean = (s: string) => s.toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 20);
   const words = (s: string) => s.match(/"[^"]*"|\S+/g)?.map((w) => w.replace(/^"|"$/g, "")) ?? [];
 
+  /** Counts events, and when each server last had one: a listing asked for before an
+   *  event must not undo it. */
+  let heard = 0;
+  const lastHeard: Record<string, number> = {};
+
   async function load() {
+    const asked = heard;
     const got = await attempt(() => call<{ programs: boolean; servers: Status[] }>("mcpc.servers"));
     programs = got?.programs ?? false;
-    status = Object.fromEntries((got?.servers ?? []).map((s) => [s.server, s]));
+    const listed = Object.fromEntries((got?.servers ?? []).map((s) => [s.server, s]));
+    for (const [id, s] of Object.entries(status)) if ((lastHeard[id] ?? -1) >= asked && id in listed) listed[id] = s;
+    status = listed;
   }
 
   onMount(() => {
     void load();
     return onEvent((e) => {
-      if (e.topic === "mcpc.server") status[e.payload.server] = e.payload;
+      if (e.topic === "mcpc.server") {
+        lastHeard[e.payload.server] = heard++;
+        status[e.payload.server] = e.payload;
+      }
     });
   });
 
