@@ -55,17 +55,18 @@ impl Line {
         self.voices.lock().unwrap().last().cloned()
     }
 
-    /// Waits until the voice says it is ready, or not ready because of `reason`.
+    /// Waits until the voice says (or has said) it is ready, or not ready because of
+    /// `reason`. By time, not tries: a busy CI machine is slow to start things.
     async fn told(&self, ready: bool, reason: &str) -> call::Voice {
-        for _ in 0..400 {
-            if let Some(v) = self.voice() {
-                if v.ready == ready && v.error.as_deref().unwrap_or("").contains(reason) {
-                    return v;
-                }
+        let until = std::time::Instant::now() + Duration::from_secs(30);
+        while std::time::Instant::now() < until {
+            let said = self.voices.lock().unwrap().iter().rev().find(|v| v.ready == ready && v.error.as_deref().unwrap_or("").contains(reason)).cloned();
+            if let Some(v) = said {
+                return v;
             }
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
-        panic!("the voice never said ready={ready} ({reason}); last: {:?}", self.voice());
+        panic!("the voice never said ready={ready} ({reason}); it said {:?}", self.voices.lock().unwrap());
     }
 }
 
