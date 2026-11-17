@@ -28,6 +28,13 @@ the Python side of the wire meet. CI sets it on Linux and in a Windows job (`win
 which also runs the line's tests there. No test reaches Soniox, Fish, a phone service or a
 model; a call to a real number is a paid run and needs a go-ahead like any other.
 
+The engine built into the app for calls (`call-pipecat` with `engine = "native"`, the one
+Android uses) is tested like the speech program: `tests/native.rs` plays the plugin's end
+of the pipe, Soniox and Fish as WebSockets on loopback, and runs the same calls as
+`sidecars/call-pipecat/tests` (answered, placed, cut off, unreachable service), plus one
+whole call through the plugin with a stand-in line and the scripted model. Offline, and
+on the dev box.
+
 The models inside the app (`axon-models-local`) are tested in two layers. Without the
 `llama` feature the tests drive the plugin with a scripted engine and a loopback file
 server: download, resume with a Range header, a damaged file, a 404, streaming, stopping

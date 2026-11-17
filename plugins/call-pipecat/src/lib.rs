@@ -10,8 +10,13 @@
 //!
 //! What the line is told: whether speech is ready (`call.voice`), every line heard or
 //! spoken (`call.note`), and when the conversation is over (`call.hangup`).
+//!
+//! On a phone there is no Python: the engine built into the app (`native`, the same
+//! services and turn-taking in Rust) does the program's work, over a pipe instead of a
+//! socket, and everything else here stays the same.
 
 pub mod config;
+pub mod native;
 pub mod program;
 pub mod prompt;
 pub mod wire;
@@ -27,7 +32,7 @@ use prompt::Cut;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use tokio::net::tcp::OwnedWriteHalf;
+use tokio::io::AsyncWrite;
 use tokio::net::TcpListener;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
@@ -72,10 +77,31 @@ async fn heard(live: &mut Option<Live>) -> Option<Vec<u8>> {
     }
 }
 
-/// How the program ended; never, when it was not started here.
-async fn ended(program: &mut Option<Program>) -> String {
-    match program {
-        Some(program) => program.ended().await,
+/// A task that ends with its owner.
+struct Aborting(JoinHandle<()>);
+
+impl Drop for Aborting {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
+/// What does the speaking.
+enum Runner {
+    /// The speech program beside the app.
+    Program(Program),
+    /// The engine built into the app.
+    Native(JoinHandle<String>),
+}
+
+/// How the speech ended; never, when the program was not started here.
+async fn ended(runner: &mut Option<Runner>) -> String {
+    match runner {
+        Some(Runner::Program(program)) => program.ended().await,
+        Some(Runner::Native(task)) => match task.await {
+            Ok(reason) => reason,
+            Err(e) => e.to_string(),
+        },
         None => std::future::pending().await,
     }
 }
@@ -154,6 +180,9 @@ impl Inner {
     /// One life of the speech program: started, let in, served until it is gone.
     /// Returns whether it got ready, and why it ended.
     async fn session(self: &Arc<Self>) -> (bool, String) {
+        if self.cfg.engine == "native" {
+            return self.inside().await;
+        }
         let listener = match TcpListener::bind(("127.0.0.1", self.cfg.port)).await {
             Ok(listener) => listener,
             Err(e) => return (false, e.to_string()),
@@ -163,7 +192,7 @@ impl Inner {
         let mut program = None;
         if self.cfg.start {
             match Program::start(&self.cfg, port, &token) {
-                Ok(started) => program = Some(started),
+                Ok(started) => program = Some(Runner::Program(started)),
                 Err(e) => return (false, e),
             }
         }
@@ -199,11 +228,31 @@ impl Inner {
         self.serve(frames, writer, program).await
     }
 
-    async fn serve(
+    /// One life of the engine built into the app, over a pipe.
+    async fn inside(self: &Arc<Self>) -> (bool, String) {
+        let (ours, theirs) = tokio::io::duplex(1 << 16);
+        let engine = tokio::spawn(native::run(theirs));
+        let (mut reader, writer) = tokio::io::split(ours);
+        let (tx, frames) = mpsc::channel(256);
+        // The pipe closes (and the engine ends) only when both of its halves are gone,
+        // also when this is dropped half-way because the plugin stops.
+        let reading = Aborting(tokio::spawn(async move {
+            while let Ok(frame) = wire::read(&mut reader).await {
+                if tx.send(frame).await.is_err() {
+                    break;
+                }
+            }
+        }));
+        let ended = self.serve(frames, writer, Some(Runner::Native(engine))).await;
+        drop(reading);
+        ended
+    }
+
+    async fn serve<W: AsyncWrite + Unpin>(
         self: &Arc<Self>,
         mut frames: mpsc::Receiver<Frame>,
-        mut w: OwnedWriteHalf,
-        mut program: Option<Program>,
+        mut w: W,
+        mut program: Option<Runner>,
     ) -> (bool, String) {
         let mut ready = false;
         let mut started = self.ctx.subscribe(call::TOPIC_STARTED);
@@ -433,7 +482,7 @@ impl Plugin for Voice {
             // The other side's voice goes to speech recognition, the assistant's words to
             // speech synthesis.
             egress: Egress::ThirdParty,
-            runtime: Runtime::Sidecar,
+            runtime: if cfg!(target_os = "android") { Runtime::Native } else { Runtime::Sidecar },
             config_schema: serde_json::to_value(schemars::schema_for!(VoiceConfig)).unwrap_or(Value::Null),
             ..Default::default()
         }

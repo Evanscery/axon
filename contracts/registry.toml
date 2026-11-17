@@ -106,12 +106,12 @@ note = "phone line, both platforms: SIP account over UDP (rsipstack), G.711 over
 [[plugin]]
 name = "call-pipecat"
 status = "implemented"
-note = "desktop voice of calls: takes call.audio, runs a speech program beside the app (sidecars/call-pipecat: Pipecat, Soniox -> models.chat role call -> Fish, from hotaru-call), reports through call.voice / call.note / call.hangup; not registered on Android"
+note = "voice of calls: takes call.audio, reports through call.voice / call.note / call.hangup. Engine `program` (desktops): a speech program beside the app (sidecars/call-pipecat: Pipecat, Soniox -> models.chat role call -> Fish, from hotaru-call). Engine `native` (Android, default there): the same services and turn-taking in Rust (src/native: tokio-tungstenite, earshot VAD), speaking the program's wire over a pipe"
 
 [[plugin]]
 name = "call-android"
-status = "planned"
-note = "Android voice pipeline: active-call, else a thin Kotlin pipeline; core-telecom self-managed calls"
+status = "reserved"
+note = "Android voice is call-pipecat's `native` engine. Kept for what is Android's own: core-telecom self-managed calls (system call screen, Bluetooth audio routing), when the user listens in"
 
 [[plugin]]
 name = "call-hfp"
