@@ -98,7 +98,18 @@ impl Files {
                 other => return Err(Failure::Http(other)),
             };
             let mut told = Instant::now();
-            while let Some(chunk) = response.chunk().await.map_err(|e| Failure::Io(e.to_string()))? {
+            loop {
+                let chunk = match response.chunk().await {
+                    Ok(Some(chunk)) => chunk,
+                    Ok(None) => break,
+                    Err(e) => {
+                        // What came is on disk before anyone looks: the state shows it and
+                        // the next try asks for the rest from there. (tokio's file writes
+                        // finish in the background until flushed.)
+                        let _ = out.flush().await;
+                        return Err(Failure::Io(e.to_string()));
+                    }
+                };
                 out.write_all(&chunk).await.map_err(io)?;
                 have += chunk.len() as u64;
                 if told.elapsed() >= Duration::from_secs(1) {
