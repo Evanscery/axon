@@ -60,6 +60,21 @@ a memory limit (`tools/cargo-nice`) that the model gateway's dependencies can ex
 `axon-models`, `axon-host` and `axon-accept` are tested by CI: push the branch, start the
 run, merge when it is green.
 
+### The app end to end (tests/e2e)
+
+The built UI in Chromium (Playwright), against the devserver: the real host with every
+plugin, built without llama.cpp so it compiles on any machine. `tests/e2e/fake.mjs`
+stands in for an OpenAI-compatible model (it echoes, and calls the `notes` tool when asked)
+and for an MCP server with that tool, both on 127.0.0.1. The tests go through the wizard
+with "my own server", chat with streamed replies, connect the MCP server in Settings and
+use its tool from the chat, switch the language, change an advanced setting and see it
+kept, and reopen the chat to check it reads as written.
+
+    cargo build -p axon-devserver && npm run build && npm run e2e
+
+On a failure CI keeps the report and traces as the `e2e-report` artifact
+(`npx playwright show-trace <trace.zip>`).
+
 ## Real models: only through `axon-accept`
 
 `crates/accept` is the only code in the repository that spends money. It opens the same

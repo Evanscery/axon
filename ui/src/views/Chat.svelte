@@ -40,7 +40,7 @@
       if (e.topic === "agent.run.started" && e.payload.kind === "chat" && !run) run = e.payload.run;
       else if (e.corr !== run || !last) return;
       else if (e.topic === "agent.run.delta") (last.text += e.payload.text), void bottom();
-      else if (e.topic === "agent.run.step") (last.steps ??= []).push(e.payload.name);
+      else if (e.topic === "agent.run.step") (last.steps = [...(last.steps ?? []), e.payload.name]);
     });
   });
 

@@ -164,6 +164,28 @@ async fn until(states: &mut axon_kernel::Subscription, server: &str, state: Stat
     tokio::time::timeout(Duration::from_secs_f32(within), wait).await.unwrap_or_else(|_| panic!("{server} never became {state:?}"))
 }
 
+/// Waits until every server has been seen in its state, in whatever order they arrive.
+async fn until_all(
+    states: &mut axon_kernel::Subscription,
+    wanted: &[(&str, State)],
+    within: f32,
+) -> std::collections::HashMap<String, mcp::Server> {
+    let mut seen = std::collections::HashMap::new();
+    let wait = async {
+        while wanted.iter().any(|(server, _)| !seen.contains_key(*server)) {
+            let event = states.recv().await.expect("the bus");
+            let s: mcp::Server = serde_json::from_value(event.payload.clone()).unwrap();
+            if wanted.iter().any(|(server, state)| s.server == *server && s.state == *state) {
+                seen.entry(s.server.clone()).or_insert(s);
+            }
+        }
+    };
+    if tokio::time::timeout(Duration::from_secs_f32(within), wait).await.is_err() {
+        panic!("never all of {wanted:?}; seen {:?}", seen.keys().collect::<Vec<_>>());
+    }
+    seen
+}
+
 fn tools(k: &Kernel) -> Vec<String> {
     k.capabilities().into_iter().map(|(_, s)| s.name).filter(|n| n.starts_with(mcp::PREFIX)).collect()
 }
@@ -238,11 +260,14 @@ async fn servers_that_cannot_be_used_say_why_and_others_still_work() {
         { "id": "locked", "url": locked.url },
     ]);
     let (k, mut states) = app(servers, "").await;
-    let failed = until(&mut states, "nowhere", State::Failed, 10.0).await;
-    assert!(failed.error.unwrap().starts_with("Could not connect"));
-    let turned_away = until(&mut states, "locked", State::Failed, 10.0).await;
-    assert!(turned_away.error.unwrap().contains("refused the access token"));
-    until(&mut states, "notes", State::Ready, 10.0).await;
+    let mut seen = until_all(
+        &mut states,
+        &[("nowhere", State::Failed), ("locked", State::Failed), ("notes", State::Ready)],
+        10.0,
+    )
+    .await;
+    assert!(seen.remove("nowhere").unwrap().error.unwrap().starts_with("Could not connect"));
+    assert!(seen.remove("locked").unwrap().error.unwrap().contains("refused the access token"));
     assert_eq!(tools(&k), ["mcp.notes.echo"]);
     let listed: mcp::Servers = serde_json::from_value(k.invoke(mcp::SERVERS, json!({}), "ui").await.unwrap()).unwrap();
     let state = |id: &str| listed.servers.iter().find(|s| s.server == id).unwrap().clone();

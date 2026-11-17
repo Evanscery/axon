@@ -35,7 +35,11 @@ pub fn migrate(store: &Store) -> Result<()> {
             line TEXT NOT NULL,
             seen INTEGER NOT NULL DEFAULT 0
         );
-        "],
+        ",
+        // What the person wrote, when the turn sent to the model says more (the time,
+        // what arrived): shown and searched instead of the whole turn.
+        "ALTER TABLE agent_messages ADD COLUMN shown TEXT;",
+        ],
     )
 }
 
@@ -89,16 +93,23 @@ pub fn open(store: &Store, id: &str, kind: RunKind, now: i64) -> Result<Session>
 }
 
 pub fn append(store: &Store, session: &str, m: &Message, now: i64) -> Result<()> {
+    append_shown(store, session, m, None, now)
+}
+
+/// A message whose `shown` text is what the transcript and search see of it; the model
+/// keeps getting the whole message.
+pub fn append_shown(store: &Store, session: &str, m: &Message, shown: Option<&str>, now: i64) -> Result<()> {
     let text = serde_json::to_string(m)?;
     store.with(|c| {
         c.execute(
-            "INSERT INTO agent_messages (session, ts, role, message) VALUES (?1, ?2, ?3, ?4)",
-            params![session, now, role_str(m.role), text],
+            "INSERT INTO agent_messages (session, ts, role, message, shown) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![session, now, role_str(m.role), text, shown],
         )?;
-        if matches!(m.role, Role::User | Role::Assistant) && !m.content.trim().is_empty() {
+        let searched = shown.unwrap_or(&m.content);
+        if matches!(m.role, Role::User | Role::Assistant) && !searched.trim().is_empty() {
             c.execute(
                 "INSERT INTO agent_fts (text, session, role, ts) VALUES (?1, ?2, ?3, ?4)",
-                params![m.content, session, role_str(m.role), now],
+                params![searched, session, role_str(m.role), now],
             )?;
         }
         c.execute(
@@ -148,14 +159,20 @@ pub fn sessions(store: &Store, kind: Option<RunKind>, limit: u32) -> Result<Vec<
     })
 }
 
+/// The session as the person saw it: their own words, not the turn the model was given.
 pub fn transcript(store: &Store, session: &str) -> Result<Vec<Message>> {
     store.with(|c| {
         let mut stmt =
-            c.prepare("SELECT message FROM agent_messages WHERE session = ?1 ORDER BY id")?;
-        let rows = stmt.query_map([session], |r| r.get::<_, String>(0))?;
+            c.prepare("SELECT message, shown FROM agent_messages WHERE session = ?1 ORDER BY id")?;
+        let rows = stmt.query_map([session], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?)))?;
         let mut out = Vec::new();
         for row in rows {
-            out.push(serde_json::from_str(&row?)?);
+            let (message, shown) = row?;
+            let mut m: Message = serde_json::from_str(&message)?;
+            if let Some(shown) = shown {
+                m.content = shown;
+            }
+            out.push(m);
         }
         Ok(out)
     })

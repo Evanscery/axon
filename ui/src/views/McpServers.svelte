@@ -15,9 +15,10 @@
   let kind = $state<"url" | "program">("url");
   let form = $state({ id: "", url: "", token: "", command: "", args: "", env: "" });
 
-  /** A name from the address: `https://mcp.notion.com/mcp` → `notion`. */
+  /** A name from the address: `https://mcp.notion.com/mcp` → `notion`; none from a bare IP address or `localhost`. */
   const suggested = $derived.by(() => {
     const source = kind === "url" ? (form.url.split("://")[1] ?? "").split(/[/:?#]/)[0] : form.command.split(/[\\/]/).pop() ?? "";
+    if (/^[\d.]+$|^\[|^localhost$/i.test(source)) return "";
     const parts = source.toLowerCase().split(".").filter((p) => !["mcp", "api", "www", "com", "net", "org", "io", "app", "dev", "exe"].includes(p));
     return clean(parts[0] ?? "");
   });
@@ -137,7 +138,7 @@
       {/if}
       <label class="field">
         <span>{t("tools-name")}</span>
-        <input type="text" bind:value={form.id} placeholder={suggested} maxlength="20" spellcheck="false" />
+        <input type="text" bind:value={form.id} placeholder={suggested || "tools"} maxlength="20" spellcheck="false" />
         <small>{t("tools-name-note")}</small>
       </label>
       <div class="row">

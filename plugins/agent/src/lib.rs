@@ -329,7 +329,9 @@ impl Inner {
         if let Some(c) = &built.compacted {
             db::fold(store, &session_id, &c.summary, c.dropped)?;
         }
-        db::append(store, &session_id, &Message::user(built.turn.clone()), now_ms())?;
+        let said = req.input.trim();
+        let shown = (!said.is_empty() && said != built.turn).then_some(said);
+        db::append_shown(store, &session_id, &Message::user(built.turn.clone()), shown, now_ms())?;
         let mut messages = built.messages;
         let sub = format!("{}:{run}", kind.as_str());
 

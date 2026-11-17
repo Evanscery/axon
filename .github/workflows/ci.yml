@@ -43,6 +43,21 @@ jobs:
         run: npm run check
       - name: UI build
         run: npm run build
+      # The built UI in Chromium against the real host (devserver), a stand-in model and
+      # a stand-in MCP server: tests/e2e. Offline.
+      - name: End to end
+        run: |
+          cargo build --locked -p axon-devserver
+          npx playwright install --with-deps chromium
+          npm run e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-report
+          path: |
+            target/e2e-report
+            target/e2e-results
+          retention-days: 7
 
   # The engine of the models inside the app with real model files: a tiny one that only
   # proves the engine works, and the smallest chat model of the catalog, which has to

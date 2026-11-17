@@ -219,3 +219,45 @@ async fn recall_searches_every_past_session() {
     assert!(hits.iter().all(|h| h.role == "assistant"));
     assert!(recall("nothing-like-this").await.is_empty());
 }
+
+/// Stands in for the context plugin: the turn says the time before what the person wrote.
+struct Clock;
+
+#[async_trait]
+impl Plugin for Clock {
+    fn manifest(&self) -> Manifest {
+        Manifest { name: "context".into(), provides: vec![axon_contracts::context::BUILD.into()], ..Default::default() }
+    }
+    async fn start(&self, ctx: Ctx) -> Result<()> {
+        use axon_contracts::context::{BuildRequest, Built};
+        use axon_contracts::models::Message;
+        ctx.provide(FnCapability::new(axon_contracts::context::BUILD, "Build.", |req: BuildRequest, _cx| async move {
+            let turn = format!("Now: noon\n\n{}", req.input);
+            let mut messages = req.history;
+            messages.push(Message::user(turn.clone()));
+            Ok(serde_json::to_value(Built { messages, turn, compacted: None, tokens: 0 })?)
+        }))
+    }
+}
+
+#[tokio::test]
+async fn the_transcript_shows_what_the_person_wrote_and_the_model_keeps_the_whole_turn() {
+    let model = FakeModel::new(|_, _| Ok(Reply::text("ok")));
+    let m = model.clone();
+    let k = Kernel::builder().plugin(move || m.clone()).plugin(|| Clock).plugin(Agent::default).build().unwrap();
+    let text = "[[entry]]\nid = \"models\"\nname = \"models\"\n\n[[entry]]\nid = \"context\"\nname = \"context\"\n\n\
+                [[entry]]\nid = \"agent\"\nname = \"agent\"\n";
+    k.start(&[Layer::from_toml(LAYER_DEFAULT, text).unwrap()]).await.unwrap();
+    run(&k, chat("s1", "first")).await;
+    run(&k, chat("s1", "second")).await;
+
+    let seen: Vec<String> = model.calls()[1].messages.iter().map(|m| m.content.clone()).collect();
+    assert_eq!(seen, ["Now: noon\n\nfirst", "ok", "Now: noon\n\nsecond"]);
+    let transcript: Value = k.invoke(agent::TRANSCRIPT, json!({ "session": "s1" }), "ui").await.unwrap();
+    let shown: Vec<&str> = transcript.as_array().unwrap().iter().map(|m| m["content"].as_str().unwrap()).collect();
+    assert_eq!(shown, ["first", "ok", "second", "ok"]);
+    // Searched by what was said, not by the time that came with it.
+    let found: Vec<Snippet> =
+        serde_json::from_value(k.invoke(agent::RECALL, json!({ "query": "noon" }), "test").await.unwrap()).unwrap();
+    assert!(found.is_empty(), "{found:?}");
+}
