@@ -3,8 +3,10 @@
 //! tools and registers one capability `mcp.<server>.<tool>` per tool; the agent offers
 //! them as it offers its own (`mcp.*`). When the server says its tools changed, they are
 //! listed again; when it goes away, its tools are withdrawn and it is tried again later,
-//! waiting longer each time.
+//! waiting longer each time. A server that wants the user to sign in waits for
+//! `mcpc.sign_in` (see `auth`).
 
+mod auth;
 pub mod config;
 mod names;
 
@@ -16,6 +18,7 @@ use rmcp::model::{CallToolRequestParams, CallToolResult, ClientCapabilities, Cli
 use rmcp::service::{NotificationContext, RoleClient, RunningService};
 use rmcp::{ClientHandler, Peer, ServiceError, ServiceExt};
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::{mpsc, Notify};
@@ -33,6 +36,7 @@ const REASON_CHARS: usize = 300;
 #[derive(Default)]
 pub struct McpClient {
     tasks: Mutex<Vec<JoinHandle<()>>>,
+    shared: Mutex<Option<Arc<Shared>>>,
 }
 
 struct Shared {
@@ -40,6 +44,10 @@ struct Shared {
     cfg: McpConfig,
     /// By server id, in the settings' order.
     states: Mutex<Vec<mcp::Server>>,
+    /// By server id: wakes its task to try again now (after a sign-in).
+    kicks: HashMap<String, Arc<Notify>>,
+    /// By server id: a sign-in waiting for the browser.
+    signing: Mutex<HashMap<String, JoinHandle<()>>>,
 }
 
 impl Shared {
@@ -60,6 +68,22 @@ impl Shared {
         if let Ok(payload) = serde_json::to_value(&state) {
             let _ = self.ctx.emit(mcp::TOPIC_SERVER, payload);
         }
+    }
+
+    /// The page the browser comes back to after a sign-in.
+    fn page(&self, result: Result<(), &str>) -> String {
+        let (title, text) = match result {
+            Ok(()) => (self.t("mcp-signed-in", &[]), self.t("mcp-signed-in-note", &[])),
+            Err(e) => (self.t("mcp-sign-in-failed", &[("error", &cut(e, REASON_CHARS))]), String::new()),
+        };
+        let esc = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+        format!(
+            "<!doctype html><meta charset=utf-8><meta name=viewport content=\"width=device-width\"><title>Axon</title>\
+             <body style=\"font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1rem\">\
+             <h1 style=\"font-size:1.3rem\">{}</h1><p>{}</p></body>",
+            esc(&title),
+            esc(&text)
+        )
     }
 
     fn failed(&self, server: &str, reason: String) {
@@ -91,7 +115,7 @@ impl Plugin for McpClient {
         Manifest {
             name: "mcp-client".into(),
             version: env!("CARGO_PKG_VERSION").into(),
-            provides: vec![mcp::FAMILY.into(), mcp::SERVERS.into()],
+            provides: vec![mcp::FAMILY.into(), mcp::SERVERS.into(), mcp::SIGN_IN.into()],
             emits: vec![mcp::TOPIC_SERVER.into()],
             egress: Egress::ThirdParty,
             runtime: Runtime::Mcp,
@@ -117,7 +141,14 @@ impl Plugin for McpClient {
                 ("ja", include_str!("../../../locales/ja/mcp.ftl")),
             ],
         )?;
-        let shared = Arc::new(Shared { ctx: ctx.clone(), cfg: cfg.clone(), states: Mutex::new(Vec::new()) });
+        let kicks = cfg.servers.iter().map(|s| (s.id.clone(), Arc::new(Notify::new()))).collect();
+        let shared = Arc::new(Shared {
+            ctx: ctx.clone(),
+            cfg: cfg.clone(),
+            states: Mutex::new(Vec::new()),
+            kicks,
+            signing: Mutex::new(HashMap::new()),
+        });
         let mut tasks = Vec::new();
         let mut seen = std::collections::BTreeSet::new();
         for server in &cfg.servers {
@@ -147,7 +178,13 @@ impl Plugin for McpClient {
             let servers = mcp::Servers { programs: PROGRAMS, servers: states.states.lock().unwrap().clone() };
             async move { Ok(serde_json::to_value(servers)?) }
         }))?;
+        let signer = shared.clone();
+        ctx.provide(FnCapability::new(mcp::SIGN_IN, "Sign in to an MCP server that asks for it", move |args: Value, _cx| {
+            let shared = signer.clone();
+            async move { sign_in(shared, serde_json::from_value(args)?).await }
+        }))?;
         *self.tasks.lock().unwrap() = tasks;
+        *self.shared.lock().unwrap() = Some(shared);
         Ok(())
     }
 
@@ -155,6 +192,11 @@ impl Plugin for McpClient {
         // Dropping a connection's task closes it (and ends a program).
         for task in self.tasks.lock().unwrap().drain(..) {
             task.abort();
+        }
+        if let Some(shared) = self.shared.lock().unwrap().take() {
+            for (_, task) in shared.signing.lock().unwrap().drain() {
+                task.abort();
+            }
         }
         Ok(())
     }
@@ -178,17 +220,66 @@ impl ClientHandler for Watch {
 
 type Connection = RunningService<RoleClient, Watch>;
 
-async fn connect(server: &Server, token: Option<String>, watch: Watch) -> std::result::Result<Connection, String> {
+async fn connect(ctx: &Ctx, server: &Server, token: Option<String>, watch: Watch) -> std::result::Result<Connection, String> {
     if server.is_program() {
         return program(server, token, watch).await;
     }
+    use rmcp::transport::auth::AuthClient;
     use rmcp::transport::streamable_http_client::StreamableHttpClientTransportConfig;
     use rmcp::transport::StreamableHttpClientTransport;
     let mut config = StreamableHttpClientTransportConfig::with_uri(server.url.trim());
     if let Some(token) = token {
         config = config.auth_header(token);
+        return watch.serve(StreamableHttpClientTransport::from_config(config)).await.map_err(|e| e.to_string());
     }
-    watch.serve(StreamableHttpClientTransport::from_config(config)).await.map_err(|e| e.to_string())
+    match auth::signed_in(ctx, server).await? {
+        Some(manager) => {
+            let client = AuthClient::new(reqwest::Client::default(), manager);
+            watch.serve(StreamableHttpClientTransport::with_client(client, config)).await.map_err(|e| e.to_string())
+        }
+        None => watch.serve(StreamableHttpClientTransport::from_config(config)).await.map_err(|e| e.to_string()),
+    }
+}
+
+/// Starts signing in to a server; it connects once the user agreed in the browser.
+async fn sign_in(shared: Arc<Shared>, request: mcp::SignIn) -> Result<Value> {
+    let server = shared
+        .cfg
+        .servers
+        .iter()
+        .find(|s| s.id == request.server && s.enabled && !s.is_program() && shared.kicks.contains_key(&s.id))
+        .cloned()
+        .ok_or_else(|| Error::InvalidArgs { capability: mcp::SIGN_IN.into(), message: format!("no server {} to sign in to", request.server) })?;
+    let started = auth::begin(&shared.ctx, &server)
+        .await
+        .map_err(|e| Error::Plugin(shared.t("mcp-sign-in-failed", &[("error", &cut(&e, REASON_CHARS))])))?;
+    let page = started.page.clone();
+    let waiting = shared.clone();
+    let id = server.id.clone();
+    let task = tokio::spawn(async move {
+        let done = tokio::time::timeout(auth::SIGN_IN_PATIENCE, started.finish(|r| waiting.page(r))).await;
+        match done {
+            Ok(Ok(())) => {
+                tracing::info!(server = %id, "signed in to MCP server");
+                if let Some(kick) = waiting.kicks.get(&id) {
+                    kick.notify_one();
+                }
+            }
+            Ok(Err(e)) => waiting.set(mcp::Server {
+                server: id.clone(),
+                state: State::SignIn,
+                tools: Vec::new(),
+                error: Some(waiting.t("mcp-sign-in-failed", &[("error", &cut(&e, REASON_CHARS))])),
+            }),
+            // Left unfinished: the server still waits for a sign-in.
+            Err(_) => {}
+        }
+        waiting.signing.lock().unwrap().remove(&id);
+    });
+    if let Some(earlier) = shared.signing.lock().unwrap().insert(server.id.clone(), task) {
+        earlier.abort();
+    }
+    Ok(serde_json::to_value(mcp::SignInPage { url: page })?)
 }
 
 #[cfg(not(target_os = "android"))]
@@ -222,13 +313,31 @@ async fn run(shared: Arc<Shared>, server: Server) {
     let id = server.id.clone();
     let token = shared.ctx.secret(&server.secret_field()).ok().flatten();
     let longest = Duration::from_secs(shared.cfg.retry_seconds.max(5));
+    let kick = shared.kicks.get(&id).cloned().unwrap_or_default();
+    // Waits before trying again; a sign-in cuts the wait short.
+    let rest = |wait: Duration| {
+        let kick = kick.clone();
+        async move {
+            tokio::select! {
+                _ = tokio::time::sleep(wait) => {}
+                _ = kick.notified() => {}
+            }
+        }
+    };
     let mut wait = FIRST_RETRY;
     loop {
         shared.set(mcp::Server { server: id.clone(), state: State::Connecting, ..Default::default() });
         let (changed_tx, mut changed) = mpsc::unbounded_channel();
-        let connected = tokio::time::timeout(PATIENCE, connect(&server, token.clone(), Watch { changed: changed_tx })).await;
+        let connected = tokio::time::timeout(PATIENCE, connect(&shared.ctx, &server, token.clone(), Watch { changed: changed_tx })).await;
         let connection = match connected {
             Ok(Ok(connection)) => connection,
+            Ok(Err(e)) if refused(&e) && token.is_none() && !server.is_program() => {
+                // Asks for a sign-in: trying again changes nothing until the user signs in.
+                shared.set(mcp::Server { server: id.clone(), state: State::SignIn, tools: Vec::new(), error: None });
+                kick.notified().await;
+                wait = FIRST_RETRY;
+                continue;
+            }
             Ok(Err(e)) => {
                 let reason = if refused(&e) {
                     shared.t("mcp-refused", &[])
@@ -236,13 +345,13 @@ async fn run(shared: Arc<Shared>, server: Server) {
                     shared.t("mcp-unreachable", &[("error", &cut(&e, REASON_CHARS))])
                 };
                 shared.failed(&id, reason);
-                tokio::time::sleep(wait).await;
+                rest(wait).await;
                 wait = (wait * 2).min(longest);
                 continue;
             }
             Err(_) => {
                 shared.failed(&id, shared.t("mcp-slow", &[]));
-                tokio::time::sleep(wait).await;
+                rest(wait).await;
                 wait = (wait * 2).min(longest);
                 continue;
             }
@@ -288,7 +397,7 @@ async fn run(shared: Arc<Shared>, server: Server) {
         }
         ended.abort();
         shared.failed(&id, reason);
-        tokio::time::sleep(wait).await;
+        rest(wait).await;
         wait = (wait * 2).min(longest);
     }
 }

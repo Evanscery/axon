@@ -67,13 +67,33 @@ test("an MCP server's tools are connected and used in a conversation", async ({ 
   await calm(page);
 });
 
+test("a service that asks for a sign-in connects once the user agreed in the browser", async ({ page }) => {
+  await page.goto("/");
+  await tab(page, "Settings");
+  const tools = section(page, "Connected tools");
+  await tools.getByRole("button", { name: "Connect a service" }).click();
+  await tools.getByLabel("Server address").fill(`${FAKE}/locked/mcp`);
+  await tools.getByLabel("Name").fill("cloud");
+  await tools.getByRole("button", { name: "Connect", exact: true }).click();
+  await expect(tools.getByText("The service asks you to sign in")).toBeVisible();
+
+  // The service's page opens beside the app, agrees, and hands back to the app.
+  const opened = page.waitForEvent("popup");
+  await tools.getByRole("button", { name: "Sign in" }).click();
+  const browser = await opened;
+  await expect(browser.getByRole("heading", { name: /Signed in/ })).toBeVisible();
+  await browser.close();
+  await expect(tools.getByText("Connected, 1 tool")).toHaveCount(2);
+  await calm(page);
+});
+
 test("the language changes everywhere at once", async ({ page }) => {
   await page.goto("/");
   await tab(page, "Settings");
   await section(page, "Language").getByRole("button", { name: "日本語" }).click();
   await expect(page.getByRole("heading", { name: "設定", exact: true })).toBeVisible();
   await expect(page.locator("nav")).toContainText("チャット");
-  await expect(section(page, "接続したツール").getByText("接続済み、ツール 1 個")).toBeVisible();
+  await expect(section(page, "接続したツール").getByText("接続済み、ツール 1 個").first()).toBeVisible();
   await section(page, "言語").getByRole("button", { name: "English" }).click();
   await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
 });

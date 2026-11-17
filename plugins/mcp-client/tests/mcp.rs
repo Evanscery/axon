@@ -25,7 +25,7 @@ struct Fake {
     peers: Arc<Mutex<Vec<Peer<RoleServer>>>>,
     /// `Authorization` of each request.
     auth: Arc<Mutex<Vec<String>>>,
-    /// Turns away requests without a token.
+    /// Turns away requests without a token it knows: `sesame`, or the one its sign-in gives.
     locked: bool,
 }
 
@@ -93,14 +93,15 @@ async fn serve(fake: Fake, port: u16) -> Running {
             async move {
                 let header = request.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
                 auth.lock().unwrap().push(header.clone());
-                if locked && header.is_empty() {
+                if locked && !["Bearer sesame", "Bearer tok-1"].contains(&header.as_str()) {
                     use axum::response::IntoResponse;
                     return (axum::http::StatusCode::UNAUTHORIZED, [("www-authenticate", "Bearer")]).into_response();
                 }
                 next.run(request).await
             }
         },
-    ));
+    ))
+    .merge(authorization_server());
     let mut listener = None;
     for _ in 0..100 {
         match tokio::net::TcpListener::bind(("127.0.0.1", port)).await {
@@ -120,11 +121,71 @@ async fn serve(fake: Fake, port: u16) -> Running {
     Running { url, stop }
 }
 
+/// The service's sign-in, as MCP has it (OAuth 2.1): metadata, registration of the app,
+/// a consent page that agrees at once, and the token.
+fn authorization_server() -> axum::Router {
+    use axum::extract::Query;
+    use axum::http::{HeaderMap, StatusCode};
+    use axum::routing::{get, post};
+    use axum::Json;
+    fn base(headers: &HeaderMap) -> String {
+        format!("http://{}", headers.get("host").unwrap().to_str().unwrap())
+    }
+    let resource = |headers: HeaderMap| async move {
+        Json(json!({ "resource": format!("{}/mcp", base(&headers)), "authorization_servers": [base(&headers)] }))
+    };
+    axum::Router::new()
+        .route("/.well-known/oauth-protected-resource/mcp", get(resource))
+        .route("/.well-known/oauth-protected-resource", get(resource))
+        .route(
+            "/.well-known/oauth-authorization-server",
+            get(|headers: HeaderMap| async move {
+                let b = base(&headers);
+                Json(json!({
+                    "issuer": b,
+                    "authorization_endpoint": format!("{b}/authorize"),
+                    "token_endpoint": format!("{b}/token"),
+                    "registration_endpoint": format!("{b}/register"),
+                    "response_types_supported": ["code"],
+                    "grant_types_supported": ["authorization_code", "refresh_token"],
+                    "code_challenge_methods_supported": ["S256"],
+                    "token_endpoint_auth_methods_supported": ["none"],
+                }))
+            }),
+        )
+        .route(
+            "/register",
+            post(|Json(body): Json<Value>| async move {
+                let client = json!({ "client_id": "axon-test", "client_name": body["client_name"], "redirect_uris": body["redirect_uris"] });
+                (StatusCode::CREATED, Json(client))
+            }),
+        )
+        .route(
+            "/authorize",
+            get(|Query(q): Query<std::collections::HashMap<String, String>>| async move {
+                assert_eq!(q.get("code_challenge_method").map(String::as_str), Some("S256"));
+                let back = format!("{}?code=c-1&state={}", q["redirect_uri"], q["state"]);
+                (StatusCode::FOUND, [("location", back)])
+            }),
+        )
+        .route(
+            "/token",
+            post(|| async {
+                Json(json!({ "access_token": "tok-1", "token_type": "Bearer", "expires_in": 3600, "refresh_token": "r-1" }))
+            }),
+        )
+}
+
 // ── The app ─────────────────────────────────────────────────────────────────────────
 
 async fn app(servers: Value, extra: &str) -> (Kernel, axon_kernel::Subscription) {
     let secrets = Arc::new(MemorySecrets::default());
     secrets.set("mcp/servers.notes.token", "sesame").unwrap();
+    secrets.set("mcp/servers.wrongkey.token", "nope").unwrap();
+    app_with(secrets, servers, extra).await
+}
+
+async fn app_with(secrets: Arc<MemorySecrets>, servers: Value, extra: &str) -> (Kernel, axon_kernel::Subscription) {
     let k = Kernel::builder().secrets(secrets).plugin(McpClient::default).build().unwrap();
     let states = k.subscribe(mcp::TOPIC_SERVER);
     let text = format!(
@@ -258,16 +319,17 @@ async fn servers_that_cannot_be_used_say_why_and_others_still_work() {
         { "id": "notes", "url": server.url },
         { "id": "notes", "url": server.url },
         { "id": "locked", "url": locked.url },
+        { "id": "wrongkey", "url": locked.url },
     ]);
     let (k, mut states) = app(servers, "").await;
     let mut seen = until_all(
         &mut states,
-        &[("nowhere", State::Failed), ("locked", State::Failed), ("notes", State::Ready)],
+        &[("nowhere", State::Failed), ("locked", State::SignIn), ("wrongkey", State::Failed), ("notes", State::Ready)],
         10.0,
     )
     .await;
     assert!(seen.remove("nowhere").unwrap().error.unwrap().starts_with("Could not connect"));
-    assert!(seen.remove("locked").unwrap().error.unwrap().contains("refused the access token"));
+    assert!(seen.remove("wrongkey").unwrap().error.unwrap().contains("refused the access token"));
     assert_eq!(tools(&k), ["mcp.notes.echo"]);
     let listed: mcp::Servers = serde_json::from_value(k.invoke(mcp::SERVERS, json!({}), "ui").await.unwrap()).unwrap();
     let state = |id: &str| listed.servers.iter().find(|s| s.server == id).unwrap().clone();
@@ -292,4 +354,37 @@ async fn the_privacy_mode_decides_by_where_the_servers_are() {
         assert_eq!(state == "started", started, "{url}: {reports:?}");
         k.stop().await;
     }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_server_that_asks_for_a_sign_in_connects_once_the_user_agreed() {
+    let fake = Fake { locked: true, ..Fake::default() };
+    *fake.tools.lock().unwrap() = vec!["echo"];
+    let server = serve(fake.clone(), 0).await;
+    let secrets = Arc::new(MemorySecrets::default());
+    let servers = json!([{ "id": "cloud", "url": server.url }]);
+    let (k, mut states) = app_with(secrets.clone(), servers.clone(), "").await;
+    until(&mut states, "cloud", State::SignIn, 10.0).await;
+    assert!(tools(&k).is_empty());
+    assert!(k.invoke(mcp::SIGN_IN, json!({ "server": "elsewhere" }), "ui").await.is_err());
+
+    let page: mcp::SignInPage = serde_json::from_value(k.invoke(mcp::SIGN_IN, json!({ "server": "cloud" }), "ui").await.unwrap()).unwrap();
+    assert!(page.url.contains("/authorize?") && page.url.contains("code_challenge="), "{}", page.url);
+    // The browser: the service's page agrees and sends it back to the app.
+    let back = reqwest::get(&page.url).await.unwrap().text().await.unwrap();
+    assert!(back.contains("Signed in"), "{back}");
+
+    let ready = until(&mut states, "cloud", State::Ready, 10.0).await;
+    assert_eq!(ready.tools, ["echo"]);
+    assert_eq!(k.invoke("mcp.cloud.echo", json!({ "text": "hi" }), "agent:1").await.unwrap(), json!("echo: hi"));
+    assert_eq!(fake.auth.lock().unwrap().last().map(String::as_str), Some("Bearer tok-1"));
+    let kept = secrets.get("mcp/servers.cloud.oauth").unwrap().expect("the tokens are kept");
+    assert!(kept.contains("tok-1") && kept.contains("axon-test"));
+    k.stop().await;
+
+    // Started again, it is still signed in.
+    let (k, mut states) = app_with(secrets, servers, "").await;
+    until(&mut states, "cloud", State::Ready, 10.0).await;
+    k.stop().await;
+    server.stop.cancel();
 }

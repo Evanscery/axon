@@ -288,3 +288,6 @@ tools-state-off = 未启用
 tools-state-connecting = 正在连接
 tools-state-ready = 已连接，{ $count } 个工具
 tools-state-failed = 无法连接，稍后重试
+tools-state-sign-in = 该服务需要你登录
+tools-sign-in = 登录
+tools-sign-in-note = 将在浏览器中打开该服务的登录页面，完成后回到这里即可。

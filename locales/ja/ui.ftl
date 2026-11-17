@@ -288,3 +288,6 @@ tools-state-off = 使っていません
 tools-state-connecting = 接続しています
 tools-state-ready = 接続済み、ツール { $count } 個
 tools-state-failed = 接続できません。もう一度試します
+tools-state-sign-in = このサービスにはサインインが必要です
+tools-sign-in = サインイン
+tools-sign-in-note = サービスのサインインページがブラウザで開きます。終わったらここに戻ってください。

@@ -2,10 +2,55 @@
 //
 // - /v1/chat/completions: an OpenAI-compatible model that repeats what it is told, and
 //   calls the `notes` server's `echo` tool when asked to use it;
-// - /mcp: an MCP server (Streamable HTTP, plain JSON answers) with that one tool.
+// - /mcp: an MCP server (Streamable HTTP, plain JSON answers) with that one tool;
+// - /locked/mcp: the same server behind a sign-in (OAuth 2.1 as MCP has it: metadata,
+//   registration, a consent page that agrees at once, the token).
 import http from "node:http";
 
 const PORT = Number(process.env.FAKE_PORT ?? 8131);
+const BASE = `http://127.0.0.1:${PORT}`;
+const TOKEN = "e2e-token";
+
+function json(res, value, status = 200) {
+  res.writeHead(status, { "Content-Type": "application/json" });
+  res.end(JSON.stringify(value));
+}
+
+/** The sign-in's side: true when it answered. */
+function oauth(req, res, path, raw) {
+  const query = new URL(req.url, BASE).searchParams;
+  switch (path) {
+    case "/.well-known/oauth-protected-resource/locked/mcp":
+    case "/.well-known/oauth-protected-resource":
+      json(res, { resource: `${BASE}/locked/mcp`, authorization_servers: [BASE] });
+      return true;
+    case "/.well-known/oauth-authorization-server":
+      json(res, {
+        issuer: BASE,
+        authorization_endpoint: `${BASE}/authorize`,
+        token_endpoint: `${BASE}/token`,
+        registration_endpoint: `${BASE}/register`,
+        response_types_supported: ["code"],
+        grant_types_supported: ["authorization_code", "refresh_token"],
+        code_challenge_methods_supported: ["S256"],
+        token_endpoint_auth_methods_supported: ["none"],
+      });
+      return true;
+    case "/register": {
+      const body = JSON.parse(raw || "{}");
+      json(res, { client_id: "axon-e2e", client_name: body.client_name, redirect_uris: body.redirect_uris }, 201);
+      return true;
+    }
+    case "/authorize":
+      res.writeHead(302, { Location: `${query.get("redirect_uri")}?code=e2e-code&state=${encodeURIComponent(query.get("state"))}` });
+      res.end();
+      return true;
+    case "/token":
+      json(res, { access_token: TOKEN, token_type: "Bearer", expires_in: 3600, refresh_token: "e2e-refresh" });
+      return true;
+  }
+  return false;
+}
 
 function model(body) {
   const messages = body.messages ?? [];
@@ -74,7 +119,12 @@ http
     req.on("end", () => {
       const path = req.url.split("?")[0];
       if (req.method === "POST" && path === "/v1/chat/completions") return chat(JSON.parse(raw), res);
-      if (path === "/mcp") {
+      if (oauth(req, res, path, raw)) return;
+      if (path === "/locked/mcp" && req.headers.authorization !== `Bearer ${TOKEN}`) {
+        res.writeHead(401, { "WWW-Authenticate": `Bearer resource_metadata="${BASE}/.well-known/oauth-protected-resource/locked/mcp"` });
+        return res.end();
+      }
+      if (path === "/mcp" || path === "/locked/mcp") {
         if (req.method !== "POST") {
           res.writeHead(405);
           return res.end();

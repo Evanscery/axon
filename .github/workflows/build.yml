@@ -90,7 +90,9 @@ jobs:
           # processor it compiles for (see the file).
           echo "AXON_REAL_NDK=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
           echo "ANDROID_NDK=$GITHUB_WORKSPACE/tools/ndk-shim" >> "$GITHUB_ENV"
-          echo "BINDGEN_EXTRA_CLANG_ARGS_aarch64_linux_android=--sysroot=$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot" >> "$GITHUB_ENV"
+          # bindgen reads the NDK's headers; NDK 30 refuses a target without the API level
+          # (the app's minSdk) in it.
+          echo "BINDGEN_EXTRA_CLANG_ARGS_aarch64_linux_android=--target=aarch64-linux-android28 --sysroot=$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot" >> "$GITHUB_ENV"
           sudo apt-get install -y --no-install-recommends libclang-dev
       # The release key is never in the tree. With the repository secrets
       # ANDROID_KEYSTORE_B64 and ANDROID_KEYSTORE_PASSWORD (alias "axon") the APK is signed
