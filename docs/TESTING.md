@@ -39,7 +39,12 @@ MCP servers (`mcp-client`): `tests/mcp.rs` runs rmcp's own server over Streamabl
 on loopback (axum, dev-dependency only): tools registered and filtered, token sent,
 calls, a tool's error and silence, the tool list changing, the server going away (tools
 withdrawn) and coming back, settings that cannot work, a server that turns away a
-missing token, and the privacy mode by where the server is. Programs over stdio are not
+wrong token, and the privacy mode by where the server is. Signing in (OAuth): the test
+server also plays the authorization server (metadata, registration, a consent page that
+agrees at once, the token); the test opens the sign-in page as a browser would, follows it
+back to the plugin's loopback page, sees the server connect with the new token, the
+tokens kept in the secret store, and the server connect again after a restart without
+signing in. Programs over stdio are not
 run in tests.
 
 The models inside the app (`axon-models-local`) are tested in two layers. Without the
@@ -65,9 +70,11 @@ run, merge when it is green.
 The built UI in Chromium (Playwright), against the devserver: the real host with every
 plugin, built without llama.cpp so it compiles on any machine. `tests/e2e/fake.mjs`
 stands in for an OpenAI-compatible model (it echoes, and calls the `notes` tool when asked)
-and for an MCP server with that tool, both on 127.0.0.1. The tests go through the wizard
+and for an MCP server with that tool, also behind a sign-in (`/locked/mcp`), all on
+127.0.0.1. The tests go through the wizard
 with "my own server", chat with streamed replies, connect the MCP server in Settings and
-use its tool from the chat, switch the language, change an advanced setting and see it
+use its tool from the chat, sign in to the locked one through a real browser page,
+switch the language, change an advanced setting and see it
 kept, and reopen the chat to check it reads as written.
 
     cargo build -p axon-devserver && npm run build && npm run e2e

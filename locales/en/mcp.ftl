@@ -13,3 +13,6 @@ mcp-list = The server did not list its tools: { $error }
 mcp-closed = The connection was closed.
 mcp-call = The tool { $tool } failed: { $error }
 mcp-call-slow = The tool { $tool } did not answer within { $seconds } seconds.
+mcp-signed-in = Signed in. Axon is connecting to the service.
+mcp-signed-in-note = You can close this page and go back to Axon.
+mcp-sign-in-failed = Signing in did not work: { $error }

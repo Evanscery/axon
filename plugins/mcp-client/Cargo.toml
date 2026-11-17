@@ -11,11 +11,11 @@ axon-contracts.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 schemars.workspace = true
-tokio = { workspace = true, features = ["time"] }
+tokio = { workspace = true, features = ["time", "net", "io-util"] }
 tracing.workspace = true
 # The official Rust SDK of MCP (Apache-2.0), client side only. HTTP through reqwest with
 # rustls, as the other plugins.
-rmcp = { version = "3.10", default-features = false, features = ["client", "transport-streamable-http-client-reqwest", "reqwest"] }
+rmcp = { version = "3.10", default-features = false, features = ["client", "transport-streamable-http-client-reqwest", "reqwest", "auth"] }
 reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
 
 # A server can be a program on this computer; a phone runs no such programs.
@@ -28,4 +28,4 @@ axon-testkit.workspace = true
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net"] }
 rmcp = { version = "3.10", default-features = false, features = ["server", "transport-streamable-http-server"] }
 tokio-util = "0.7"
-axum = { version = "0.8", default-features = false, features = ["tokio", "http1"] }
+axum = { version = "0.8", default-features = false, features = ["tokio", "http1", "json", "query"] }

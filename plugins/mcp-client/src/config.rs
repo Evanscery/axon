@@ -102,6 +102,11 @@ impl Server {
         format!("servers.{}.token", self.id)
     }
 
+    /// The secret field holding the tokens of a sign-in (OAuth), as rmcp keeps them.
+    pub fn oauth_field(&self) -> String {
+        format!("servers.{}.oauth", self.id)
+    }
+
     pub fn is_program(&self) -> bool {
         !self.command.trim().is_empty()
     }

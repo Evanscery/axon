@@ -12,6 +12,9 @@ pub const FAMILY: &str = "mcp.*";
 pub const PREFIX: &str = "mcp.";
 /// `{}` → `Servers`.
 pub const SERVERS: &str = "mcpc.servers";
+/// `SignIn{server}` → `SignInPage{url}`: starts signing in to a server that asks for it
+/// (OAuth). The user opens the page in a browser; the server connects once they agree.
+pub const SIGN_IN: &str = "mcpc.sign_in";
 /// Payload `Server`: a server connected, failed, or its tools changed.
 pub const TOPIC_SERVER: &str = "mcpc.server";
 
@@ -25,6 +28,9 @@ pub enum State {
     Ready,
     /// Not reachable or refused; tried again later (see `error`).
     Failed,
+    /// The server wants the user to sign in (OAuth) before it lets the app in.
+    #[serde(rename = "sign-in")]
+    SignIn,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -45,4 +51,15 @@ pub struct Servers {
     /// Whether a server can be a program on this device (desktops), not only an address.
     pub programs: bool,
     pub servers: Vec<Server>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct SignIn {
+    pub server: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct SignInPage {
+    /// The service's own sign-in page, to open in a browser.
+    pub url: String,
 }

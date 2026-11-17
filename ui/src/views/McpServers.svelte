@@ -1,11 +1,11 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { app, apply, attempt, plugin } from "../lib/app.svelte";
-  import { call, onEvent } from "../lib/host";
+  import { call, onEvent, openLink } from "../lib/host";
   import { t } from "../lib/i18n.svelte";
 
   interface Server { id: string; url?: string; command?: string; args?: string[]; token_env?: string; enabled?: boolean }
-  interface Status { server: string; state: "off" | "connecting" | "ready" | "failed"; tools: string[]; error?: string | null }
+  interface Status { server: string; state: "off" | "connecting" | "ready" | "failed" | "sign-in"; tools: string[]; error?: string | null }
 
   const servers = $derived<Server[]>(plugin("mcp")?.config?.servers ?? []);
   let status = $state<Record<string, Status>>({});
@@ -67,9 +67,15 @@
   async function remove(id: string) {
     await attempt(() => apply(
       [{ id: "mcp", path: ["servers"], value: servers.filter((s) => s.id !== id) }],
-      [{ id: "mcp", field: `servers.${id}.token`, value: "" }],
+      [{ id: "mcp", field: `servers.${id}.token`, value: "" }, { id: "mcp", field: `servers.${id}.oauth`, value: "" }],
     ));
     await load();
+  }
+
+  /** Opens the service's sign-in page; the server connects once the user agreed there. */
+  async function signIn(id: string) {
+    const page = await attempt(() => call<{ url: string }>("mcpc.sign_in", { server: id }));
+    if (page?.url) await openLink(page.url);
   }
 
   function line(s: Status | undefined) {
@@ -94,6 +100,12 @@
         <p class="small where">{s.url || [s.command, ...(s.args ?? [])].join(" ")}</p>
         <p class="small" class:bad={st?.state === "failed"}>{line(st)}</p>
         {#if st?.error}<p class="small bad">{st.error}</p>{/if}
+        {#if st?.state === "sign-in"}
+          <div class="signin">
+            <button class="btn primary" onclick={() => signIn(s.id)}>{t("tools-sign-in")}</button>
+            <small class="muted">{t("tools-sign-in-note")}</small>
+          </div>
+        {/if}
         {#if app.advanced && st?.state === "ready" && st.tools.length}
           <p class="small muted names">{st.tools.join(", ")}</p>
         {/if}
@@ -160,5 +172,6 @@
   .small { color: var(--muted); }
   .bad { color: var(--spike); }
   .names { font-size: 0.8em; }
+  .signin { display: grid; gap: 0.3rem; justify-items: start; margin-top: 0.4rem; }
   .kinds { display: flex; gap: 1.2rem; flex-wrap: wrap; }
 </style>

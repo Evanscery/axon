@@ -132,6 +132,17 @@ impl Ctx {
             .map(|v| v.filter(|s| !s.is_empty()))
     }
 
+    /// Keeps a secret the plugin obtained itself (a token from a sign-in) under one of its
+    /// own fields; an empty value removes it. Only this instance's fields are reachable.
+    pub fn set_secret(&self, field: &str, value: &str) -> Result<()> {
+        let key = crate::secrets::secret_key(&self.id, field);
+        if value.is_empty() {
+            self.secrets.delete(&key)
+        } else {
+            self.secrets.set(&key, value)
+        }
+    }
+
     /// This instance's config as a typed struct.
     pub fn config_as<T: serde::de::DeserializeOwned>(&self) -> Result<T> {
         serde_json::from_value(self.config.clone())

@@ -717,6 +717,12 @@ owner = "mcp-client"
 status = "implemented"
 note = "{} -> Servers: each configured MCP server, its state and tools; whether programs can be servers here"
 
+[[capability]]
+id = "mcpc.sign_in"
+owner = "mcp-client"
+status = "implemented"
+note = "SignIn{server} -> SignInPage{url}: OAuth sign-in (discovery, dynamic registration, PKCE) with a loopback redirect; tokens kept in the secret store and refreshed by the client"
+
 # ── Streams ──────────────────────────────────────────────────────────────────────────
 # Bytes between two plugins (kernel: Ctx::open_stream / take_stream). Same rule as above.
 

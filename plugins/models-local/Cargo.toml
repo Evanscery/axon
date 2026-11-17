@@ -8,7 +8,7 @@ description = "Models inside the app: GGUF files run in-process with llama.cpp, 
 [features]
 # The engine itself. Off by default so the plugin and its tests build anywhere without a
 # C++ toolchain; the host turns it on.
-llama = ["dep:llama-cpp-4"]
+llama = ["dep:llama-cpp-4", "dep:llama-cpp-sys-4"]
 
 [dependencies]
 axon-kernel.workspace = true
@@ -23,6 +23,8 @@ sha2 = "0.10"
 # llama.cpp with its chat layer (templates, tool-call grammars and parsers). CPU only,
 # linked statically: no OpenMP runtime, no shared library to ship.
 llama-cpp-4 = { version = "0.12.0", default-features = false, optional = true }
+# Named directly only so its build runs before ours (build.rs links a library it leaves out).
+llama-cpp-sys-4 = { version = "0.12.0", default-features = false, optional = true }
 
 [dev-dependencies]
 axon-testkit.workspace = true

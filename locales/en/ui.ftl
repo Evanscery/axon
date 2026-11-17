@@ -298,3 +298,6 @@ tools-state-ready = { $count ->
    *[other] Connected, { $count } tools
 }
 tools-state-failed = Cannot connect. Trying again
+tools-state-sign-in = The service asks you to sign in
+tools-sign-in = Sign in
+tools-sign-in-note = The service's sign-in page opens in your browser. Come back here when you are done.

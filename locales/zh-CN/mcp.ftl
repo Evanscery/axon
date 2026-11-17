@@ -13,3 +13,6 @@ mcp-list = 服务器没有列出它的工具：{ $error }
 mcp-closed = 连接已断开。
 mcp-call = 工具 { $tool } 出错：{ $error }
 mcp-call-slow = 工具 { $tool } 在 { $seconds } 秒内没有回应。
+mcp-signed-in = 已登录，Axon 正在连接该服务。
+mcp-signed-in-note = 可以关闭此页面，回到 Axon。
+mcp-sign-in-failed = 登录没有成功：{ $error }
