@@ -16,6 +16,7 @@ pub mod item;
 pub mod judge;
 pub mod local;
 pub mod mail;
+pub mod mcp;
 pub mod memory;
 pub mod models;
 pub mod notify;

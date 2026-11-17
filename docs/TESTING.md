@@ -35,6 +35,13 @@ of the pipe, Soniox and Fish as WebSockets on loopback, and runs the same calls 
 whole call through the plugin with a stand-in line and the scripted model. Offline, and
 on the dev box.
 
+MCP servers (`mcp-client`): `tests/mcp.rs` runs rmcp's own server over Streamable HTTP
+on loopback (axum, dev-dependency only): tools registered and filtered, token sent,
+calls, a tool's error and silence, the tool list changing, the server going away (tools
+withdrawn) and coming back, settings that cannot work, a server that turns away a
+missing token, and the privacy mode by where the server is. Programs over stdio are not
+run in tests.
+
 The models inside the app (`axon-models-local`) are tested in two layers. Without the
 `llama` feature the tests drive the plugin with a scripted engine and a loopback file
 server: download, resume with a Range header, a damaged file, a 404, streaming, stopping

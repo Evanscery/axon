@@ -263,3 +263,26 @@ phone-announce = 通话开头说明自己是 AI 助理
 phone-announce-note = 即使关闭，被问到时它也不会否认。
 phone-instructions = 通话中的行为要求
 phone-remove = 移除线路
+
+# 连接的工具（MCP 服务器）
+settings-tools = 连接的工具
+settings-tools-note = 通过 MCP（模型上下文协议）提供工具的服务。助手在对话里、在自己处理事务时都可以使用这些工具。
+tools-none = 还没有连接任何服务。
+tools-add = 连接服务
+tools-kind-url = 地址
+tools-kind-program = 本机程序
+tools-url = 服务器地址
+tools-command = 程序
+tools-args = 参数
+tools-token = 访问令牌（服务要求时填写）
+tools-token-note = 只发给这个服务器，作为访问凭据。
+tools-token-program-note = 通过下面的环境变量交给程序。
+tools-token-env = 存放令牌的环境变量
+tools-name = 名称
+tools-name-note = 助手看到的每个工具名前都会带上这个短名称：小写字母、数字、- 和 _。
+tools-connect = 连接
+tools-on = 使用中
+tools-state-off = 未启用
+tools-state-connecting = 正在连接
+tools-state-ready = 已连接，{ $count } 个工具
+tools-state-failed = 无法连接，稍后重试

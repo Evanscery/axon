@@ -127,6 +127,14 @@ impl Capabilities {
         Ok(())
     }
 
+    /// Removes `name` if `owner` provides it.
+    pub fn unregister(&self, owner: &str, name: &str) {
+        let mut map = self.inner.write().unwrap();
+        if map.get(name).is_some_and(|r| r.owner == owner) {
+            map.remove(name);
+        }
+    }
+
     pub fn unregister_owner(&self, owner: &str) {
         self.inner.write().unwrap().retain(|_, r| r.owner != owner);
     }

@@ -295,7 +295,8 @@ fn kernel(store: axon_kernel::Store, secrets: Arc<dyn SecretStore>, settings: Ar
         .plugin(axon_mail_imap::MailImap::default)
         .plugin(axon_reflect::Reflect::default)
         .plugin(axon_sip::Sip::default)
-        .plugin(axon_call_pipecat::Voice::default);
+        .plugin(axon_call_pipecat::Voice::default)
+        .plugin(axon_mcp_client::McpClient::default);
     builder.build()
 }
 
