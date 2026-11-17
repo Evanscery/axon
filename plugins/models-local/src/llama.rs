@@ -11,6 +11,8 @@ use axon_contracts::local::{Chat, Choose, Chosen, Reply};
 use axon_contracts::models::{Message, Role, Stop};
 use axon_contracts::Usage;
 use llama_cpp_4::prelude::*;
+// The prelude brings llama-cpp-4's own `Result<T>`; this file means the standard one.
+use std::result::Result;
 use std::num::NonZeroU32;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
