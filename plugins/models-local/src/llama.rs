@@ -119,6 +119,9 @@ fn run(file: PathBuf, window: u32, threads: u32, ready: Sender<Result<(), String
         Ok(backend) => backend,
         Err(e) => return drop(ready.send(Err(e))),
     };
+    if !file.is_file() {
+        return drop(ready.send(Err(format!("{} does not exist", file.display()))));
+    }
     let model = match LlamaModel::load_from_file(backend, &file, &LlamaModelParams::default().with_n_gpu_layers(0)) {
         Ok(model) => model,
         Err(e) => return drop(ready.send(Err(text(e)))),
@@ -139,7 +142,11 @@ fn run(file: PathBuf, window: u32, threads: u32, ready: Sender<Result<(), String
         Ok(templates) => templates,
         Err(e) => return drop(ready.send(Err(format!("no chat template: {e}")))),
     };
-    let mut session = Session { model: &model, ctx, templates, read: Vec::new(), batch: LlamaBatch::new(STEP, 1) };
+    // A model with a recurrent state (Qwen3.5's linear attention) cannot go back to an
+    // earlier point of what it read; it starts again from a saved state instead.
+    let rewinds = !(model.is_recurrent() || model.is_hybrid());
+    let mut session =
+        Session { model: &model, ctx, templates, read: Vec::new(), batch: LlamaBatch::new(STEP, 1), rewinds, mark: None };
     if ready.send(Ok(())).is_err() {
         return;
     }
@@ -168,12 +175,49 @@ struct Session<'m> {
     /// The tokens the context holds, in order.
     read: Vec<LlamaToken>,
     batch: LlamaBatch,
+    /// Whether the context can drop what it read after a point.
+    rewinds: bool,
+    /// For a context that cannot: its state at the end of the last conversation read,
+    /// before the turn the model was to write. The next request of that conversation
+    /// starts with these tokens and goes on from there.
+    mark: Option<Mark>,
+}
+
+struct Mark {
+    tokens: Vec<LlamaToken>,
+    state: Vec<u8>,
 }
 
 impl Session<'_> {
     fn forget(&mut self) {
         self.ctx.clear_kv_cache();
         self.read.clear();
+        self.mark = None;
+    }
+
+    /// Goes back to the saved state when `tokens` go on from it. How many tokens the
+    /// context then holds.
+    fn back_to_mark(&mut self, tokens: &[LlamaToken]) -> usize {
+        self.ctx.clear_kv_cache();
+        self.read.clear();
+        let Some(mark) = &self.mark else { return 0 };
+        if mark.tokens.len() >= tokens.len() || !tokens.starts_with(&mark.tokens) {
+            return 0;
+        }
+        if self.ctx.state_seq_set_data(&mark.state, 0) == 0 {
+            self.ctx.clear_kv_cache();
+            self.mark = None;
+            return 0;
+        }
+        self.read = mark.tokens.clone();
+        self.read.len()
+    }
+
+    fn save_mark(&mut self) {
+        let mut state = vec![0u8; self.ctx.state_seq_get_size(0)];
+        let written = self.ctx.state_seq_get_data(&mut state, 0);
+        state.truncate(written);
+        self.mark = (written > 0).then(|| Mark { tokens: self.read.clone(), state });
     }
 
     fn broke(&mut self) -> String {
@@ -183,18 +227,33 @@ impl Session<'_> {
 
     /// The request as the model's own prompt, in tokens, with what llama.cpp knows
     /// about reading the answer back.
-    fn prompt(&self, messages: &[Message], tools: Option<String>) -> Result<(ChatParams, Vec<LlamaToken>), String> {
-        // Small models answer worse, not better, when they first think aloud; and a
-        // phone should not spend a minute on it.
-        let mut params = ChatApplyParams::new(shape::messages(messages))
-            .with_enable_thinking(false)
-            // The tokenizer adds these itself: the template must not add them again.
-            .with_add_bos_eos(self.model.add_bos_token(), self.model.add_eos_token());
-        if let Some(tools) = tools {
-            params = params.with_tools(tools).with_parallel_tool_calls(true);
-        }
-        let applied = self.templates.apply(&params).map_err(text)?;
+    ///
+    /// Also where the conversation itself ends, before the start of the turn the model is
+    /// to write: a context that cannot go back saves its state there (0: it need not).
+    fn prompt(&self, messages: &[Message], tools: Option<String>) -> Result<(ChatParams, Vec<LlamaToken>, usize), String> {
+        let params = |turn: bool| {
+            // Small models answer worse, not better, when they first think aloud; and a
+            // phone should not spend a minute on it.
+            let mut params = ChatApplyParams::new(shape::messages(messages))
+                .with_enable_thinking(false)
+                .with_add_generation_prompt(turn)
+                // The tokenizer adds these itself: the template must not add them again.
+                .with_add_bos_eos(self.model.add_bos_token(), self.model.add_eos_token());
+            if let Some(tools) = &tools {
+                params = params.with_tools(tools.clone()).with_parallel_tool_calls(true);
+            }
+            params
+        };
+        let applied = self.templates.apply(&params(true)).map_err(text)?;
         let tokens = applied.tokenize_prompt(self.model, AddBos::Always).map_err(text)?;
+        let settled = match self.rewinds {
+            true => 0,
+            false => {
+                let without = self.templates.apply(&params(false)).map_err(text)?;
+                let without = without.tokenize_prompt(self.model, AddBos::Always).map_err(text)?;
+                without.iter().zip(&tokens).take_while(|(a, b)| a == b).count()
+            }
+        };
         let window = self.ctx.n_ctx() as usize;
         if tokens.is_empty() {
             return Err("the request is empty".into());
@@ -202,27 +261,34 @@ impl Session<'_> {
         if tokens.len() >= window {
             return Err(format!("the conversation is {} tokens, more than the {window} this model is run with", tokens.len()));
         }
-        Ok((applied, tokens))
+        Ok((applied, tokens, settled))
     }
 
     /// Makes the context hold exactly `tokens`. Returns how many it already held, and
     /// where in the last step the scores for the next token are.
-    fn feed(&mut self, tokens: &[LlamaToken]) -> Result<(usize, i32), String> {
+    /// `settled`: where to save the state for the next request, when the context cannot
+    /// go back (see [`Session::prompt`]).
+    fn feed(&mut self, tokens: &[LlamaToken], settled: usize) -> Result<(usize, i32), String> {
         let mut same = self.read.iter().zip(tokens).take_while(|(a, b)| a == b).count();
         // The last token is always read again: its scores are what comes next.
         same = same.min(tokens.len() - 1);
         if same < self.read.len() {
             let from = u32::try_from(same).map_err(text)?;
-            if !self.ctx.clear_kv_cache_seq(Some(0), Some(from), None).unwrap_or(false) {
-                self.ctx.clear_kv_cache();
-                same = 0;
+            if self.rewinds && self.ctx.clear_kv_cache_seq(Some(0), Some(from), None).unwrap_or(false) {
+                self.read.truncate(same);
+            } else {
+                same = self.back_to_mark(tokens);
             }
-            self.read.truncate(same);
         }
+        let settled = if self.rewinds || settled >= tokens.len() { 0 } else { settled };
         let mut at = 0;
         while self.read.len() < tokens.len() {
             let from = self.read.len();
-            let step = &tokens[from..tokens.len().min(from + STEP)];
+            let mut end = tokens.len().min(from + STEP);
+            if from < settled && settled < end {
+                end = settled;
+            }
+            let step = &tokens[from..end];
             self.batch.clear();
             for (i, token) in step.iter().enumerate() {
                 let position = i32::try_from(from + i).map_err(text)?;
@@ -234,14 +300,17 @@ impl Session<'_> {
             }
             at = self.batch.n_tokens() - 1;
             self.read.extend_from_slice(step);
+            if settled > 0 && self.read.len() == settled {
+                self.save_mark();
+            }
         }
         Ok((same, at))
     }
 
     fn chat(&mut self, req: &Chat, limit: u32, said: &mut dyn FnMut(&str), stop: &AtomicBool) -> Result<Reply, String> {
         let tools = (!req.tools.is_empty()).then(|| shape::tools(&req.tools));
-        let (applied, prompt) = self.prompt(&req.messages, tools)?;
-        let (reused, mut at) = self.feed(&prompt)?;
+        let (applied, prompt, settled) = self.prompt(&req.messages, tools)?;
+        let (reused, mut at) = self.feed(&prompt, settled)?;
         let limit = (limit as usize).min(self.ctx.n_ctx() as usize - prompt.len());
 
         // The grammar first: it rules out what would not be a well-formed tool call,
@@ -323,8 +392,8 @@ impl Session<'_> {
     }
 
     fn choose(&mut self, req: &Choose) -> Result<Chosen, String> {
-        let (_, prompt) = self.prompt(&req.messages, None)?;
-        let (reused, at) = self.feed(&prompt)?;
+        let (_, prompt, settled) = self.prompt(&req.messages, None)?;
+        let (reused, at) = self.feed(&prompt, settled)?;
         let mut firsts = Vec::new();
         for option in &req.options {
             let tokens = self.model.str_to_token(option, AddBos::Never).map_err(text)?;
