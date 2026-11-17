@@ -82,19 +82,28 @@ test("advanced settings show every part, and a change is kept as the user's", as
   await page.goto("/");
   await tab(page, "Settings");
   await page.getByText("Advanced settings").click();
-  const mcp = page.locator("details", { has: page.locator("summary", { hasText: /^mcp/ }) });
+  const mcp = page.locator("details", { has: page.locator("summary .id", { hasText: /^mcp$/ }) });
   await expect(mcp.locator("summary")).toContainText("Running");
   await mcp.locator("summary").click();
-  const seconds = mcp.locator("label.field", { hasText: "call seconds" });
+  const seconds = mcp.locator("label.field", { hasText: "Tool time limit (seconds)" });
   await seconds.locator("input").fill("30");
   await seconds.locator("input").press("Tab");
   await expect(seconds.getByText("set by you")).toBeVisible();
 
   await page.reload();
   await tab(page, "Settings");
-  const again = page.locator("details", { has: page.locator("summary", { hasText: /^mcp/ }) });
+  const again = page.locator("details", { has: page.locator("summary .id", { hasText: /^mcp$/ }) });
   await again.locator("summary").click();
-  await expect(again.locator("label.field", { hasText: "call seconds" }).locator("input")).toHaveValue("30");
+  const field = again.locator("label.field", { hasText: "Tool time limit (seconds)" });
+  await expect(field.locator("input")).toHaveValue("30");
+  await expect(field).toContainText("Seconds a tool may take before its call is given up.");
+
+  // Named and explained in the user's language too.
+  await section(page, "Language").getByRole("button", { name: "日本語" }).click();
+  await expect(again.locator("summary")).toContainText("接続したツール");
+  const translated = again.locator("label.field", { hasText: "ツールの制限時間（秒）" });
+  await expect(translated).toContainText("ツールの呼び出しをこの秒数であきらめます。");
+  await section(page, "言語").getByRole("button", { name: "English" }).click();
   await calm(page);
 });
 

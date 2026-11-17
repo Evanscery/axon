@@ -122,15 +122,17 @@ enum Got {
 }
 
 impl Program {
-    /// Connects once the plugin listens.
-    async fn connect(port: u16) -> Program {
-        for _ in 0..300 {
+    /// Connects once the plugin listens. By time, not by tries: on Windows a refused
+    /// connection takes seconds.
+    async fn connect(port: u16, line: &Line) -> Program {
+        let until = std::time::Instant::now() + Duration::from_secs(30);
+        while std::time::Instant::now() < until {
             if let Ok(stream) = TcpStream::connect(("127.0.0.1", port)).await {
                 return Program { stream, sound: Vec::new() };
             }
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
-        panic!("the plugin never listened on {port}");
+        panic!("the plugin never listened on {port}; it said {:?}", line.voices.lock().unwrap());
     }
 
     async fn write(&mut self, kind: u8, body: &[u8]) {
@@ -262,7 +264,7 @@ name = "memory"
 impl World {
     /// The program, let in and ready.
     async fn program(&self) -> Program {
-        let mut program = Program::connect(self.port).await;
+        let mut program = Program::connect(self.port, &self.line).await;
         program.say(json!({ "type": "hello", "token": TOKEN, "version": 1 })).await;
         program.say(json!({ "type": "ready" })).await;
         self.line.told(true, "").await;
@@ -308,7 +310,7 @@ async fn a_call_we_placed_is_spoken_through_the_program_and_the_model_gateway() 
     w.line.told(false, "Speech is starting").await;
 
     // Something else on this machine finds the port: it is not let in.
-    let mut stranger = Program::connect(w.port).await;
+    let mut stranger = Program::connect(w.port, &w.line).await;
     stranger.say(json!({ "type": "hello", "token": "guess", "version": 1 })).await;
     assert!(stranger.read().await.is_none(), "the stranger is hung up on");
     assert!(!w.line.voice().unwrap().ready);

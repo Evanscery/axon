@@ -2,7 +2,7 @@
   // Every setting a plugin declares, drawn from its config schema. The hand-made pages
   // cover what most people need; this covers the rest without a line of UI per field.
   import { apply, attempt, type PluginState } from "../lib/app.svelte";
-  import { maybe, t } from "../lib/i18n.svelte";
+  import { locale, maybe, t } from "../lib/i18n.svelte";
   import Self from "./SchemaForm.svelte";
 
   let { plugin, schema = plugin.schema, path = [] }: { plugin: PluginState; schema?: any; path?: string[] } = $props();
@@ -45,6 +45,11 @@
     return own ?? "default";
   };
   const label = (at: string[]) => maybe(`cfg-${plugin.name}-${at.join("-")}`) ?? at.at(-1)!.replaceAll("_", " ");
+  // In the user's language when there is a translation; else the settings' own text.
+  const note = (at: string[], s: any): string | undefined => {
+    const key = `cfg-${plugin.name}-${at.join("-")}-note`;
+    return (locale() !== "en" ? maybe(key) : null) ?? s.description ?? maybe(key) ?? undefined;
+  };
   const isSet = (at: string[]) => plugin.secrets.includes(at.join("."));
 
   const set = (at: string[], v: unknown) => attempt(() => apply([{ id: plugin.id, path: at, value: v }]));
@@ -93,7 +98,7 @@
         {:else}
           <textarea spellcheck="false" rows="4" value={JSON.stringify(v ?? null, null, 2)} onchange={(e) => json(f.at, e.currentTarget.value, e.currentTarget)}></textarea>
         {/if}
-        {#if f.s.description}<small>{f.s.description}</small>{/if}
+        {#if note(f.at, f.s)}<small>{note(f.at, f.s)}</small>{/if}
         {#if from === "user" || from === "evolved"}
           <button type="button" class="btn quiet reset" onclick={() => reset(f.at)}>{t("settings-reset")}</button>
         {/if}

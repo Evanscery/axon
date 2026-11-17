@@ -39,6 +39,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Translations agree
+        run: node tools/check-locales.mjs
       - name: UI types
         run: npm run check
       - name: UI build
