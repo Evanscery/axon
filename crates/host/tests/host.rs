@@ -18,7 +18,7 @@ async fn a_fresh_install_starts_every_plugin_and_waits_for_the_wizard() {
     let host = Host::open(Options { locale: Some("ja".into()), ..Options::new(&d) }).await.unwrap();
     let state = host.call("state", Value::Null).await.unwrap();
     assert_eq!((state["ready"].as_bool(), state["locale"].as_str(), state["privacy"].as_str()), (Some(false), Some("ja"), Some("cloud")));
-    for id in ["models", "judge", "context", "memory", "notify", "agent", "scheduler", "wake", "mail"] {
+    for id in ["models", "local", "judge", "context", "memory", "notify", "agent", "scheduler", "wake", "mail"] {
         let p = plugin(&state, id);
         assert_eq!(p["state"], "started", "{p}");
         assert!(p["schema"].is_object(), "{id} has a settings schema");
@@ -61,6 +61,22 @@ async fn the_wizard_picks_the_models_and_keys_never_show_or_land_in_a_layer() {
     assert_eq!(models["config"]["models"]["compact"], json!({ "provider": "own", "model": "qwen3.5:4b" }));
     assert_eq!(plugin(&state, "judge")["config"]["backend"], "model");
     assert!(host.call("setup", json!({ "provider": "own" })).await.is_err());
+
+    // Inside the app: one model for every role, judging by itself, no key; the files
+    // go to the app's folder.
+    let state = host.call("setup", json!({ "provider": "device", "main": "qwen3.5-0.8b" })).await.unwrap();
+    let models = plugin(&state, "models");
+    for role in ["chat", "compact", "judge"] {
+        assert_eq!(models["config"]["models"][role], json!({ "provider": "device", "model": "qwen3.5-0.8b" }), "{role}");
+    }
+    let judge = plugin(&state, "judge");
+    assert_eq!((judge["config"]["backend"].as_str(), judge["config"]["model"].as_str()), (Some("local"), Some("qwen3.5-0.8b")));
+    let local = plugin(&state, "local");
+    assert_eq!(local["state"], "started", "{local}");
+    assert_eq!(local["config"]["dir"].as_str(), Some(d.join("models").to_string_lossy().as_ref()));
+    let offered = host.call("invoke", json!({ "capability": "local.models", "arguments": {} })).await.unwrap();
+    assert_eq!(offered[0]["id"], "qwen3.5-0.8b");
+    assert_eq!((offered[0]["state"].as_str(), offered[0]["runnable"].as_bool()), (Some("absent"), Some(true)));
     assert!(host.call("setup", json!({ "provider": "nope" })).await.is_err());
     host.close().await;
     let _ = std::fs::remove_dir_all(d);

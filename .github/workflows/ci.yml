@@ -19,6 +19,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Plugins depend only on the kernel and the contracts
         run: tools/check-deps
+      # llama.cpp is compiled into the host: cmake is on the runner, bindgen needs libclang.
+      - name: libclang
+        run: sudo apt-get install -y --no-install-recommends libclang-dev
       # The speech program of calls, with Soniox, Fish and the plugin played by the test.
       - name: Speech program
         working-directory: sidecars/call-pipecat
@@ -41,10 +44,50 @@ jobs:
       - name: UI build
         run: npm run build
 
-  # Calls on Windows: the line, the voice plugin and the speech program it starts.
+  # The engine of the models inside the app with real model files: a tiny one that only
+  # proves the engine works, and the smallest chat model of the catalog, which has to
+  # answer, call a tool and choose. On the CPU of the runner; nothing is paid for.
+  local-engine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      TINY_SHA256: 047bf46455a544931cff6fef14d7910154c56afbc23ab1c5e56a72e69912c04b
+      CHAT_SHA256: bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: local-engine
+      - name: libclang
+        run: sudo apt-get install -y --no-install-recommends libclang-dev
+      - uses: actions/cache@v4
+        with:
+          path: ~/gguf
+          key: gguf-${{ env.TINY_SHA256 }}-${{ env.CHAT_SHA256 }}
+      - name: Model files
+        run: |
+          mkdir -p ~/gguf && cd ~/gguf
+          get() {
+            [ -f "$1" ] && echo "$2  $1" | sha256sum -c --quiet && return
+            curl -fsSL --retry 3 -o "$1" "$3"
+            echo "$2  $1" | sha256sum -c
+          }
+          get tiny.gguf "$TINY_SHA256" https://huggingface.co/ggml-org/tiny-llamas/resolve/main/stories260K.gguf
+          get chat.gguf "$CHAT_SHA256" https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/main/Qwen3.5-0.8B-Q4_K_M.gguf
+      - name: Engine
+        run: |
+          export AXON_LOCAL_GGUF=~/gguf/tiny.gguf AXON_LOCAL_CHAT_GGUF=~/gguf/chat.gguf
+          cargo test --locked -p axon-models-local --features llama -- --nocapture --test-threads 1
+
+  # Windows: calls (the line, the voice plugin and the speech program it starts), and
+  # the engine of the models inside the app compiled as the installer compiles it.
   windows-calls:
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 50
+    env:
+      CFLAGS_x86_64_pc_windows_msvc: /arch:AVX2
+      CXXFLAGS_x86_64_pc_windows_msvc: /arch:AVX2
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -61,3 +104,9 @@ jobs:
         env:
           AXON_VOICE_PYTHON: ${{ github.workspace }}\sidecars\call-pipecat\.venv\Scripts\python.exe
         run: cargo test --locked -p axon-kernel -p axon-sip -p axon-call-pipecat
+      - name: Engine
+        shell: bash
+        run: |
+          curl -fsSL --retry 3 -o tiny.gguf https://huggingface.co/ggml-org/tiny-llamas/resolve/main/stories260K.gguf
+          echo "047bf46455a544931cff6fef14d7910154c56afbc23ab1c5e56a72e69912c04b  tiny.gguf" | sha256sum -c
+          AXON_LOCAL_GGUF="$PWD/tiny.gguf" cargo test --locked -p axon-models-local --features llama -- --nocapture

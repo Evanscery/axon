@@ -3,7 +3,8 @@
 //!
 //! Provider protocols (OpenAI-compatible, Anthropic, Gemini) are rig-core's. This plugin
 //! adds what is Axon's own: roles, the privacy gate per provider, retries, fallback and
-//! the ledger.
+//! the ledger. A provider with the protocol `local` is not on the network at all: its
+//! requests go to the `models-local` plugin, in this process.
 
 mod config;
 mod db;
@@ -12,10 +13,11 @@ mod wire;
 pub use config::{Location, ModelsConfig, Price, Protocol, Provider, RoleModel, Target};
 
 use axon_contracts::models::{
-    self, ChatRequest, ChatResponse, Delta, RoleInfo, Spent, SpendQuery,
+    self, ChatRequest, ChatResponse, Delta, Message, RoleInfo, Spent, SpendQuery, Stop,
 };
+use axon_contracts::{local, Usage};
 use axon_kernel::capability::{CallCx, FnCapability};
-use axon_kernel::envelope::now_ms;
+use axon_kernel::envelope::{new_id, now_ms};
 use axon_kernel::{async_trait, Ctx, Egress, Error, Manifest, Plugin, Result, Value};
 use futures::StreamExt;
 use rig_core::completion::{CompletionRequest, CompletionResponse};
@@ -181,7 +183,7 @@ impl Inner {
                     .cfg
                     .providers
                     .get(&m.provider)
-                    .is_some_and(|p| p.location == Location::Device),
+                    .is_some_and(|p| p.egress() == Egress::None),
             })
             .collect()
     }
@@ -197,7 +199,7 @@ impl Inner {
             .get(provider)
             .ok_or_else(|| Error::Config(format!("models: no provider named {provider}")))?;
         // The kernel checked the config as a whole at start; this holds for each call.
-        if !self.ctx.privacy.allows(p.location.egress()) {
+        if !self.ctx.privacy.allows(p.egress()) {
             return Err(Error::Refused(format!(
                 "provider {provider} is not allowed in the current privacy mode"
             )));
@@ -232,6 +234,10 @@ impl Inner {
                 let c = if base.is_empty() { c } else { c.with_base_url(base) };
                 c.connect(http).completion(model).erase()
             }
+            // `chat` sends these to the plugin that runs them; nothing is built.
+            Protocol::Local => {
+                return Err(Error::Config(format!("models: provider {provider} runs inside the app")));
+            }
         };
         self.built.lock().unwrap().insert(key, built.clone());
         Ok(built)
@@ -247,20 +253,32 @@ impl Inner {
 
         let mut errors = Vec::new();
         for (provider, model_id) in targets {
-            let model = match self.model(provider, model_id) {
-                Ok(m) => m,
-                Err(e) => {
-                    errors.push(format!("{provider}/{model_id}: {e}"));
-                    continue;
-                }
+            let inside = self.cfg.providers.get(provider).is_some_and(|p| p.protocol == Protocol::Local);
+            let model = match inside {
+                true => None,
+                false => match self.model(provider, model_id) {
+                    Ok(m) => Some(m),
+                    Err(e) => {
+                        errors.push(format!("{provider}/{model_id}: {e}"));
+                        continue;
+                    }
+                },
             };
             let mut attempt = 0;
             loop {
-                let wire_req = wire::request(&req, None, rm.temperature)?;
                 let started = now_ms();
-                match self.call(&model, wire_req, req.stream, cx).await {
-                    Ok(resp) => {
-                        let (message, stop, usage) = wire::response(&resp)?;
+                let outcome = match &model {
+                    Some(model) => {
+                        let wire_req = wire::request(&req, None, rm.temperature)?;
+                        match self.call(model, wire_req, req.stream, cx).await {
+                            Ok(resp) => Ok(wire::response(&resp)?),
+                            Err(e) => Err(e),
+                        }
+                    }
+                    None => self.inside(model_id, &req, rm.temperature, cx).await,
+                };
+                match outcome {
+                    Ok((message, stop, usage)) => {
                         let spent = Spent {
                             role: role.to_string(),
                             purpose: req.purpose.clone(),
@@ -298,6 +316,56 @@ impl Inner {
             }
         }
         Err(Error::plugin(format!("models: role {role} failed: {}", errors.join("; "))))
+    }
+
+    /// Asks a model that runs inside the app. What it writes is passed on as
+    /// `models.delta`, like any other provider's.
+    async fn inside(
+        &self,
+        model: &str,
+        req: &ChatRequest,
+        temperature: Option<f32>,
+        cx: &CallCx,
+    ) -> std::result::Result<(Message, Stop, Usage), Failure> {
+        let ask = local::Chat {
+            model: model.to_string(),
+            messages: req.messages.clone(),
+            tools: req.tools.clone(),
+            max_tokens: req.max_tokens,
+            temperature: req.temperature.or(temperature),
+            stream: req.stream,
+        };
+        let args = serde_json::to_value(&ask).map_err(|e| Failure::Next(e.to_string()))?;
+        // The words of this call only: they follow an id of its own.
+        let following = new_id();
+        let mut words = self.ctx.subscribe(local::TOPIC_DELTA);
+        let pass = |event: &axon_kernel::Event| {
+            if event.corr.as_deref() != Some(following.as_str()) {
+                return;
+            }
+            let _ = match &cx.corr {
+                Some(corr) => self.ctx.emit_following(models::TOPIC_DELTA, corr, event.payload.clone()),
+                None => self.ctx.emit(models::TOPIC_DELTA, event.payload.clone()),
+            };
+        };
+        let answer = self.ctx.invoke_following(local::CHAT, &following, args);
+        tokio::pin!(answer);
+        let answer = loop {
+            tokio::select! {
+                biased;
+                Some(event) = words.recv() => pass(&event),
+                answer = &mut answer => break answer,
+            }
+        };
+        // What was written just before the answer came back.
+        while let Ok(Some(event)) = tokio::time::timeout(Duration::ZERO, words.recv()).await {
+            pass(&event);
+        }
+        // The same model would fail the same way: the next one is tried.
+        let reply: local::Reply = answer
+            .and_then(|value| Ok(serde_json::from_value(value)?))
+            .map_err(|e| Failure::Next(e.to_string()))?;
+        Ok((reply.message, reply.stop, reply.usage))
     }
 
     async fn call(

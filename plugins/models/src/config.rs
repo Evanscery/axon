@@ -45,6 +45,9 @@ pub enum Protocol {
     Openai,
     Anthropic,
     Gemini,
+    /// A model that runs inside the app (the `models-local` plugin). `model` is its
+    /// name there. Needs no address and no key, and nothing leaves the device.
+    Local,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -84,6 +87,16 @@ pub struct Provider {
     /// Extra HTTP headers.
     #[schemars(extend("x-level" = "advanced"))]
     pub headers: BTreeMap<String, String>,
+}
+
+impl Provider {
+    /// How far a request to this provider travels.
+    pub fn egress(&self) -> Egress {
+        match self.protocol {
+            Protocol::Local => Egress::None,
+            _ => self.location.egress(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -151,7 +164,7 @@ impl ModelsConfig {
                 std::iter::once(m.provider.as_str()).chain(m.fallback.iter().map(|t| t.provider.as_str()))
             })
             .filter_map(|name| self.providers.get(name))
-            .map(|p| p.location.egress())
+            .map(Provider::egress)
             .max()
             .unwrap_or(Egress::None)
     }

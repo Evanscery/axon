@@ -148,3 +148,40 @@ async fn a_hosted_judge_is_refused_outside_cloud_mode() {
     let report = k.reports().into_iter().find(|r| r.id == "judge").unwrap();
     assert_eq!(serde_json::to_value(&report.status).unwrap()["state"], "started");
 }
+
+#[tokio::test]
+async fn a_model_inside_the_app_judges_by_letters_even_when_nothing_may_leave() {
+    // Stands where `models-local` is: likes B for the first question, A for the second.
+    let local = axon_testkit::Stub::new("models-local").on(axon_contracts::local::CHOOSE, |args, _| {
+        let asked = args["messages"][1]["content"].as_str().unwrap();
+        let b = if asked.contains("urgent") { 0.7 } else { 0.1 };
+        Ok(json!({ "probabilities": { "A": 1.0 - b, "B": b }, "usage": { "input": 50, "output": 0, "cached": 40 } }))
+    });
+    let l = local.clone();
+    let k = Kernel::builder().plugin(move || l.clone()).plugin(Judge::default).build().unwrap();
+    let text = "[[entry]]\nid = \"kernel\"\nname = \"kernel\"\n[entry.config]\nprivacy = \"on-device\"\n\n\
+                [[entry]]\nid = \"local\"\nname = \"models-local\"\n\n\
+                [[entry]]\nid = \"judge\"\nname = \"judge\"\n[entry.config]\nbackend = \"local\"\nmodel = \"qwen3.5-0.8b\"\n";
+    k.start(&[Layer::from_toml(LAYER_DEFAULT, text).unwrap()]).await.unwrap();
+
+    let mut questions = BTreeMap::new();
+    questions.insert("urgency".to_string(), Question::new("Is this urgent?", &["calm", "urgent"]));
+    questions.insert("reply".to_string(), Question::new("Does it need a reply?", &["yes", "no"]));
+    let req = JudgeRequest { state: "From: landlord\nThe water will be off tomorrow 9-12.".into(), questions };
+    let out: JudgeResponse =
+        serde_json::from_value(k.invoke(judge::DECIDE, serde_json::to_value(&req).unwrap(), "wake").await.unwrap()).unwrap();
+    assert_eq!(out.backend, "local");
+    let urgency = &out.answers["urgency"];
+    assert_eq!(urgency.choice, "urgent");
+    assert!((urgency.p("urgent") - 0.7).abs() < 1e-9 && (urgency.p("calm") - 0.3).abs() < 1e-9);
+    assert_eq!(out.answers["reply"].choice, "yes");
+    assert_eq!((out.usage.input, out.usage.cached), (100, 80));
+
+    // One question per request, the state before the question, the options as letters.
+    let calls = local.calls(axon_contracts::local::CHOOSE);
+    assert_eq!(calls.len(), 2);
+    let asked = calls[1]["messages"][1]["content"].as_str().unwrap();
+    assert!(asked.starts_with("State:\nFrom: landlord"), "{asked}");
+    assert!(asked.contains("A. calm\nB. urgent\n"), "{asked}");
+    assert_eq!((calls[1]["model"].as_str(), calls[1]["options"].clone()), (Some("qwen3.5-0.8b"), json!(["A", "B"])));
+}

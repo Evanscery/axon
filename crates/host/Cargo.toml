@@ -20,6 +20,8 @@ axon-skills = { path = "../../plugins/skills" }
 axon-reflect = { path = "../../plugins/reflect" }
 axon-sip = { path = "../../plugins/sip" }
 axon-mail-imap = { path = "../../plugins/mail-imap" }
+# Models inside the app, with llama.cpp compiled in (needs cmake and libclang to build).
+axon-models-local = { path = "../../plugins/models-local", features = ["llama"] }
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true

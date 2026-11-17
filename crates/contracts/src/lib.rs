@@ -14,6 +14,7 @@ pub mod config;
 pub mod context;
 pub mod item;
 pub mod judge;
+pub mod local;
 pub mod mail;
 pub mod memory;
 pub mod models;

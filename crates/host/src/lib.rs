@@ -100,6 +100,9 @@ impl Settings {
         if let Some(locale) = &self.system_locale {
             default.set("kernel", &["locale"], Value::String(locale.clone()));
         }
+        // Where the model files of the models inside the app are kept.
+        let models = self.dir.join("models").to_string_lossy().into_owned();
+        default.set("local", &["dir"], Value::String(models));
         // Where the speech program of calls lives, and the `uv` the installer brought.
         #[cfg(not(target_os = "android"))]
         {
@@ -285,6 +288,7 @@ fn kernel(store: axon_kernel::Store, secrets: Arc<dyn SecretStore>, settings: Ar
         .secrets(secrets)
         .plugin(move || door::Door(settings.clone()))
         .plugin(axon_models::Models::default)
+        .plugin(axon_models_local::Local::default)
         .plugin(axon_judge::Judge::default)
         .plugin(axon_context::Context::default)
         .plugin(axon_memory::Memory::default)
@@ -475,6 +479,10 @@ impl Host {
         let key = p.api_key.trim();
         if !key.is_empty() {
             self.kernel.secrets().set(&secret_key("models", &format!("providers.{}.api_key", preset.id)), key)?;
+        }
+        if preset.judge == "local" {
+            layer.set("judge", &["backend"], json!("local"));
+            layer.set("judge", &["model"], json!(light));
         }
         if preset.judge == "jev" {
             layer.set("judge", &["backend"], json!("jev"));
