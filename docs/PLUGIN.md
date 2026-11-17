@@ -12,7 +12,9 @@ writing anything.
    dev-dependency). Never on another plugin. `tools/check-deps` enforces it.
 3. Plugins talk in two ways, both JSON: bus events and capability calls. Types and names
    come from `crates/contracts`; a plugin never invents a name that is not in the
-   registry under its own name (the kernel refuses to start it).
+   registry under its own name (the kernel refuses to start it). What cannot be JSON
+   (the audio of a call) goes through a byte stream, named in the registry the same way:
+   its owner opens it, one other plugin takes the far end.
 4. No test calls a real model, mail server or any network service. Use the fakes in
    `crates/testkit` (FakeJudge, FakeAgent, FakeModel, and `Stub` for any other plugin)
    or a scripted local server.
@@ -22,7 +24,13 @@ writing anything.
    tests those.
 6. Must build for Windows and Android (aarch64-linux-android): TLS is rustls, never
    OpenSSL / native-tls; no code that needs a shell or a
-   subprocess.
+   subprocess. The one exception is a plugin whose work is a program beside the app
+   (manifest `runtime: Sidecar`, e.g. `call-pipecat`): the code that starts the program
+   sits behind `#[cfg(not(target_os = "android"))]`, the host registers the plugin on
+   desktops only, and the plugin still compiles for Android. Such a plugin listens on
+   loopback, hands the program a one-time token in its environment, and trusts only the
+   connection that returns it; the program's files are embedded with `include_str!` and
+   unpacked where the host says (`dir`).
 7. Secrets (passwords, API keys) are never config values. Mark the field in the config
    schema `"x-secret" = true` and read it with `ctx.secret("<field>")`.
 8. Text shown to the user or to the model comes from Fluent files:
@@ -54,7 +62,7 @@ pub trait Plugin: Send + Sync {
 }
 
 Manifest { name, version, provides: Vec<String>, emits: Vec<String>, requires: Vec<String>,
-           egress: Egress, runtime: Runtime, config_schema: Value }   // Default::default()
+           streams: Vec<String>, egress: Egress, runtime: Runtime, config_schema: Value }   // Default::default()
 Egress::{None, Service, UserEndpoint, ThirdParty}
 //  Service: talks only to the service that already holds the data (the user's mail
 //  server). UserEndpoint: an endpoint the user configured. ThirdParty: anything else.
@@ -74,6 +82,8 @@ Ctx (Clone):
   ctx.invoke_following(cap, corr, json).await?    // same, tagged with a correlation id
   ctx.invoke_as(cap, json, sub, corr).await?      // callee sees caller "<ctx.id>:<sub>"
   ctx.i18n.load("<plugin>", &[("en", include_str!(…)), ("zh-CN", …), ("ja", …)])?
+  ctx.open_stream(NAME, id, capacity)?            // -> End { tx, rx } of Vec<u8>; NAME must be in manifest.streams
+  ctx.take_stream(NAME, id)                       // -> Option<End>: the far end, handed out once
 
 FnCapability::new(NAME, "Description the model reads.", move |args: ArgType, cx: CallCx| {
     let inner = inner.clone();

@@ -12,3 +12,6 @@ node_modules/
 dist/
 *.jks
 src-tauri/gen/schemas/
+.venv/
+__pycache__/
+src-tauri/resources/

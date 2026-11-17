@@ -40,6 +40,19 @@ use tokio::sync::{Mutex, Notify};
 use tokio::time::Instant;
 
 const DEFAULTS: &str = include_str!("../defaults.toml");
+#[cfg(not(target_os = "android"))]
+const DEFAULTS_DESKTOP: &str = include_str!("../defaults.desktop.toml");
+
+/// A program shipped with the app, next to its executable.
+#[cfg(not(target_os = "android"))]
+fn shipped(name: &str) -> Option<String> {
+    let dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
+    let file = format!("{name}{}", std::env::consts::EXE_SUFFIX);
+    [dir.join(&file), dir.join("resources").join(&file)]
+        .into_iter()
+        .find(|p| p.is_file())
+        .map(|p| p.to_string_lossy().into_owned())
+}
 
 /// Who the kernel sees when the user acts through the interface.
 pub const UI: &str = "ui";
@@ -80,9 +93,21 @@ pub(crate) struct Settings {
 impl Settings {
     /// The layers in the order they apply.
     fn stack(&self, layers: &Layers) -> Result<Vec<Layer>> {
+        #[cfg(target_os = "android")]
         let mut default = Layer::from_toml(LAYER_DEFAULT, DEFAULTS)?;
+        #[cfg(not(target_os = "android"))]
+        let mut default = Layer::from_toml(LAYER_DEFAULT, &format!("{DEFAULTS}\n{DEFAULTS_DESKTOP}"))?;
         if let Some(locale) = &self.system_locale {
             default.set("kernel", &["locale"], Value::String(locale.clone()));
+        }
+        // Where the speech program of calls lives, and the `uv` the installer brought.
+        #[cfg(not(target_os = "android"))]
+        {
+            let dir = self.dir.join("voice").to_string_lossy().into_owned();
+            default.set("voice", &["dir"], Value::String(dir));
+            if let Some(uv) = shipped("uv") {
+                default.set("voice", &["uv"], Value::String(uv));
+            }
         }
         Ok(vec![default, layers.preset.clone(), layers.evolved.clone(), layers.user.clone()])
     }
@@ -255,7 +280,7 @@ fn write_layer(dir: &Path, layer: &Layer) -> Result<()> {
 
 /// Every plugin that exists. Which of them run is the layers' business.
 fn kernel(store: axon_kernel::Store, secrets: Arc<dyn SecretStore>, settings: Arc<Settings>) -> Result<Kernel> {
-    Kernel::builder()
+    let builder = Kernel::builder()
         .store(store)
         .secrets(secrets)
         .plugin(move || door::Door(settings.clone()))
@@ -270,8 +295,10 @@ fn kernel(store: axon_kernel::Store, secrets: Arc<dyn SecretStore>, settings: Ar
         .plugin(axon_wake::Wake::default)
         .plugin(axon_mail_imap::MailImap::default)
         .plugin(axon_reflect::Reflect::default)
-        .plugin(axon_sip::Sip::default)
-        .build()
+        .plugin(axon_sip::Sip::default);
+    #[cfg(not(target_os = "android"))]
+    let builder = builder.plugin(axon_call_pipecat::Voice::default);
+    builder.build()
 }
 
 impl Host {

@@ -72,7 +72,9 @@ impl Inner {
 
     fn lines(&self) -> Vec<LineState> {
         let mut line = self.line.lock().unwrap().clone();
-        line.voice = self.voice().is_ok();
+        let voice = self.voice();
+        line.voice = voice.is_ok();
+        line.voice_error = voice.err().flatten();
         vec![line]
     }
 
@@ -613,6 +615,7 @@ impl Plugin for Sip {
                 state: if on { "connecting" } else { "off" }.into(),
                 error: None,
                 voice: false,
+                voice_error: None,
             })),
             ctx: ctx.clone(),
             cfg: Arc::new(cfg),

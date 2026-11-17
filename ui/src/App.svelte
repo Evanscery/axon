@@ -1,28 +1,38 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { app, attempt, refresh, type Tab } from "./lib/app.svelte";
+  import { app, attempt, plugin, refresh, type Tab } from "./lib/app.svelte";
   import { onEvent } from "./lib/host";
   import { t } from "./lib/i18n.svelte";
   import Setup from "./views/Setup.svelte";
   import Briefs from "./views/Briefs.svelte";
   import Chat from "./views/Chat.svelte";
+  import Calls from "./views/Calls.svelte";
   import Tasks from "./views/Tasks.svelte";
   import Settings from "./views/Settings.svelte";
 
-  const tabs: Tab[] = ["briefs", "chat", "tasks", "settings"];
+  // Calls get a page once there is a phone line.
+  const phone = $derived(!!plugin("sip")?.config?.server);
+  const tabs = $derived<Tab[]>(phone ? ["briefs", "chat", "calls", "tasks", "settings"] : ["briefs", "chat", "tasks", "settings"]);
   // A brief arrived while the user was looking elsewhere.
   let unseen = $state(false);
+  // A call waits for the user's word, or the phone rings.
+  let calling = $state(false);
 
   onMount(() => {
     void attempt(refresh);
     return onEvent((e) => {
       if (e.topic === "notify.sent" && app.tab !== "briefs") unseen = true;
+      if (e.topic === "call.state" && app.tab !== "calls") {
+        const c = e.payload;
+        if (c.state === "waiting" || (c.state === "ringing" && c.direction === "in")) calling = true;
+      }
     });
   });
 
   function go(tab: Tab) {
     app.tab = tab;
     if (tab === "briefs") unseen = false;
+    if (tab === "calls") calling = false;
   }
 </script>
 
@@ -32,6 +42,8 @@
       <path d="M12 3v5M12 16v5" /><circle cx="12" cy="12" r="4" /><path d="M16 12h5" />
     {:else if tab === "chat"}
       <path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 4v-4A2.5 2.5 0 0 1 4 13.5z" />
+    {:else if tab === "calls"}
+      <path d="M6.6 3.5h2.2l1.3 3.6-1.7 1.3a11.5 11.5 0 0 0 5.2 5.2l1.3-1.7 3.6 1.3v2.2a2 2 0 0 1-2.2 2A15.3 15.3 0 0 1 4.6 5.7a2 2 0 0 1 2-2.2z" />
     {:else if tab === "tasks"}
       <circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" />
     {:else}
@@ -57,7 +69,7 @@
         <button class:on={app.tab === tab} aria-current={app.tab === tab ? "page" : undefined} onclick={() => go(tab)}>
           <span class="glyph">
             {@render icon(tab)}
-            {#if tab === "briefs" && unseen}<i class="dot"></i>{/if}
+            {#if (tab === "briefs" && unseen) || (tab === "calls" && calling)}<i class="dot"></i>{/if}
           </span>
           <span>{t(`tab-${tab}`)}</span>
         </button>
@@ -72,6 +84,7 @@
       {/if}
       {#if app.tab === "briefs"}<Briefs />
       {:else if app.tab === "chat"}<Chat />
+      {:else if app.tab === "calls" && phone}<Calls />
       {:else if app.tab === "tasks"}<Tasks />
       {:else}<Settings />{/if}
     </main>
@@ -105,7 +118,7 @@
       padding: 0.3rem 0.3rem calc(0.3rem + env(safe-area-inset-bottom)); background: var(--paper);
     }
     .mark { display: none; }
-    nav button { flex-direction: column; gap: 0.1rem; font-size: 0.6875rem; padding: 0.35rem 0.8rem; }
+    nav button { flex-direction: column; gap: 0.1rem; font-size: 0.6875rem; padding: 0.35rem 0.5rem; }
     nav button.on { background: none; }
   }
 </style>

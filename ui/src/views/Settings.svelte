@@ -8,6 +8,7 @@
   import Memory from "./Memory.svelte";
   import Skills from "./Skills.svelte";
   import Evolution from "./Evolution.svelte";
+  import Phone from "./Phone.svelte";
   import SchemaForm from "./SchemaForm.svelte";
 
   const modes = ["cloud", "self-hosted", "on-device"] as const;
@@ -86,6 +87,13 @@
     <h2>{t("settings-memory")}</h2>
     <Memory />
   </section>
+
+  {#if plugin("sip")?.state === "started"}
+    <section class="group">
+      <h2>{t("settings-phone")}</h2>
+      <Phone />
+    </section>
+  {/if}
 
   {#if plugin("skills")?.state === "started"}
     <section class="group">

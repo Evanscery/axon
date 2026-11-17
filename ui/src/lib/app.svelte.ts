@@ -24,7 +24,7 @@ export interface HostState {
   plugins: PluginState[];
 }
 
-export type Tab = "briefs" | "chat" | "tasks" | "settings";
+export type Tab = "briefs" | "chat" | "calls" | "tasks" | "settings";
 
 export const app = $state({
   host: null as HostState | null,

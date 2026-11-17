@@ -1,0 +1,18 @@
+# The speech program of the call-pipecat plugin. Axon starts it with uv, which creates the
+# environment from this file and uv.lock the first time.
+[project]
+name = "axon-voice"
+version = "0.1.0"
+description = "Listens and speaks in Axon's phone calls: Soniox, Axon's model gateway, Fish Audio"
+requires-python = ">=3.11,<3.14"
+dependencies = ["pipecat-ai[fish,silero,soniox]==1.13.0"]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
