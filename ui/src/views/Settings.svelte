@@ -27,9 +27,10 @@
 
   /**
    * What depends on the device. `autostart`: the desktop app starts with the system.
-   * `background`: Android lets the app work while the phone sleeps.
+   * `background`: Android lets the app work while the phone sleeps. `alarms`: scheduled
+   * tasks wake the phone on the minute.
    */
-  let device = $state<{ autostart?: boolean; background?: boolean }>({});
+  let device = $state<{ autostart?: boolean; background?: boolean; alarms?: boolean }>({});
   const look = async () => { device = (await shell("shell_state")) ?? {}; };
   onMount(() => {
     look();
@@ -174,6 +175,10 @@
       {:else}
         <p class="small held">{t("settings-background-off")}</p>
         <div class="row"><button class="btn" onclick={() => shell("ask_background")}>{t("settings-background-allow")}</button></div>
+      {/if}
+      {#if device.alarms === false}
+        <p class="small held">{t("settings-alarms-off")}</p>
+        <div class="row"><button class="btn" onclick={() => shell("ask_alarms")}>{t("settings-alarms-allow")}</button></div>
       {/if}
     </section>
   {/if}

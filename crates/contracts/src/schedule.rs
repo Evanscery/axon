@@ -12,8 +12,37 @@ pub const REMOVE: &str = "schedule.remove";
 /// `{}` → `Vec<Task>`. Offered to the model as a tool.
 pub const LIST: &str = "schedule.list";
 
+/// `Check` → `Checked`: look at the clock now and fire what is due. For the shell, when
+/// the device wakes for a task (Android: the exact alarm). Not a tool for the model.
+pub const CHECK: &str = "schedule.check";
+
 /// Payload `Fired`.
 pub const TOPIC_FIRED: &str = "schedule.fired";
+/// Payload `Next`: the soonest due time changed. The shell wakes the device then.
+pub const TOPIC_NEXT: &str = "schedule.next";
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Next {
+    /// Milliseconds since the Unix epoch; none when no task is waiting.
+    #[serde(default)]
+    pub at: Option<i64>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Check {
+    /// Answer only once what was fired has finished, or after this many seconds.
+    /// 0: at once.
+    #[serde(default)]
+    pub wait_seconds: u64,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Checked {
+    /// Tasks fired by this check.
+    pub fired: usize,
+    /// Whether every task that was running has finished.
+    pub idle: bool,
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
