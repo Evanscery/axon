@@ -141,8 +141,9 @@ impl Inner {
     }
 
     async fn run(self: Arc<Self>) {
-        // The line plugin may start after this one.
-        while !self.ctx.has(call::VOICE) {
+        // The line plugin may start after this one, and registers its capabilities one by
+        // one: asking about lines before `call.lines` is there would read as "no line".
+        while !(self.ctx.has(call::VOICE) && self.ctx.has(call::LINES)) {
             tokio::time::sleep(Duration::from_millis(300)).await;
         }
         if self.listen_key.is_empty() || self.speak_key.is_empty() {
@@ -154,8 +155,10 @@ impl Inner {
         if !self.line_on().await {
             self.tell(false, Some(self.t("voice-no-line", &[]))).await;
             while !self.line_on().await {
-                if lines.recv().await.is_none() {
-                    return;
+                // Told when a line changes; looked at again now and then all the same.
+                match tokio::time::timeout(Duration::from_secs(10), lines.recv()).await {
+                    Ok(None) => return,
+                    Ok(Some(_)) | Err(_) => {}
                 }
             }
         }
