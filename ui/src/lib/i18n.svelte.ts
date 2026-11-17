@@ -2,7 +2,8 @@
 // and the screen it opens speak one language.
 import { FluentBundle, FluentResource, type FluentVariable } from "@fluent/bundle";
 
-const files = import.meta.glob<string>("../../../locales/*/ui.ftl", {
+// ui.ftl: the screens; settings.ftl: the names of the settings in the advanced form.
+const files = import.meta.glob<string>("../../../locales/*/{ui,settings}.ftl", {
   query: "?raw",
   import: "default",
   eager: true,
@@ -11,9 +12,8 @@ const files = import.meta.glob<string>("../../../locales/*/ui.ftl", {
 const bundles = new Map<string, FluentBundle>();
 for (const [path, text] of Object.entries(files)) {
   const locale = path.split("/").at(-2)!;
-  const bundle = new FluentBundle(locale, { useIsolating: false });
-  bundle.addResource(new FluentResource(text));
-  bundles.set(locale, bundle);
+  if (!bundles.has(locale)) bundles.set(locale, new FluentBundle(locale, { useIsolating: false }));
+  bundles.get(locale)!.addResource(new FluentResource(text));
 }
 
 /** Each language under its own name. */

@@ -2,7 +2,7 @@
   import { onMount } from "svelte";
   import { app, apply, attempt, plugin, setAdvanced } from "../lib/app.svelte";
   import { onDevice, shell } from "../lib/host";
-  import { languages, locale, t } from "../lib/i18n.svelte";
+  import { languages, locale, maybe, t } from "../lib/i18n.svelte";
   import Setup from "./Setup.svelte";
   import MailAccounts from "./MailAccounts.svelte";
   import McpServers from "./McpServers.svelte";
@@ -187,7 +187,7 @@
       {#each app.host?.plugins ?? [] as p (p.id)}
         <details>
           <summary>
-            <span>{p.id}</span>
+            <span>{maybe(`part-${p.name}`) ?? p.id}{#if maybe(`part-${p.name}`)} <small class="muted id">{p.id}</small>{/if}</span>
             <span class="small" class:bad={p.state !== "started"}>{t(`plugin-${p.state}`)}</span>
           </summary>
           <div class="inner stack">
@@ -231,6 +231,7 @@
   details:last-child { border-bottom: 1px solid var(--line); }
   summary { display: flex; justify-content: space-between; gap: 1rem; padding: 0.7rem 0; cursor: pointer; font-weight: 600; }
   summary .small { font-weight: 400; color: var(--muted); }
+  summary .id { font-weight: 400; font-size: var(--text-s); margin-left: 0.3rem; }
   summary .bad { color: var(--spike); }
   .inner { padding: 0.3rem 0 1.4rem; }
 </style>
