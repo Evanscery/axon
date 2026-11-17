@@ -31,6 +31,11 @@ writing anything.
    loopback, hands the program a one-time token in its environment, and trusts only the
    connection that returns it; the program's files are embedded with `include_str!` and
    unpacked where the host says (`dir`).
+   Native code compiled with the app (llama.cpp in `models-local`) is behind a cargo
+   feature the host turns on; the plugin builds and tests without it. On Windows the
+   build sets `/arch:AVX2` for every C/C++ dependency; on Android the NDK is reached
+   through `tools/ndk-shim`, which replaces llama-cpp-sys-4's `-march=armv8.7a` with
+   `armv8.2-a+dotprod` (minSdk 28).
 7. Secrets (passwords, API keys) are never config values. Mark the field in the config
    schema `"x-secret" = true` and read it with `ctx.secret("<field>")`.
 8. Text shown to the user or to the model comes from Fluent files:

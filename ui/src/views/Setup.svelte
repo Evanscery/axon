@@ -3,6 +3,7 @@
   import { app, apply, attempt, setup } from "../lib/app.svelte";
   import { openLink, rpc } from "../lib/host";
   import { languages, locale, t } from "../lib/i18n.svelte";
+  import OnDevice from "./OnDevice.svelte";
 
   interface Preset {
     id: string;
@@ -22,7 +23,12 @@
 
   const chosen = $derived(presets.find((p) => p.id === provider));
   const own = $derived(provider === "own");
-  const complete = $derived(own ? address.trim() !== "" && model.trim() !== "" : key.trim() !== "");
+  const device = $derived(provider === "device");
+  /** The model inside the app, for `device`. */
+  let local = $state("");
+  const complete = $derived(
+    device ? local !== "" : own ? address.trim() !== "" && model.trim() !== "" : key.trim() !== "",
+  );
 
   onMount(async () => {
     presets = (await attempt(() => rpc<Preset[]>("presets"))) ?? [];
@@ -35,9 +41,11 @@
   async function start(e: SubmitEvent) {
     e.preventDefault();
     busy = true;
-    const params = own
-      ? { provider, base_url: address.trim(), main: model.trim(), api_key: key }
-      : { provider, api_key: key };
+    const params = device
+      ? { provider, main: local }
+      : own
+        ? { provider, base_url: address.trim(), main: model.trim(), api_key: key }
+        : { provider, api_key: key };
     await attempt(async () => {
       await setup(params);
       key = "";
@@ -68,13 +76,20 @@
         {#each presets as p}
           <label class:on={provider === p.id}>
             <input type="radio" name="provider" value={p.id} bind:group={provider} />
-            <span>{p.label || t("setup-own")}</span>
-            <small>{p.id === "own" ? t("setup-own-note") : p.main}</small>
+            <span>{p.label || t(p.id === "device" ? "setup-device" : "setup-own")}</span>
+            <small>{p.id === "own" ? t("setup-own-note") : p.id === "device" ? t("setup-device-note") : p.main}</small>
           </label>
         {/each}
       </div>
     </fieldset>
 
+    {#if device}
+      <div class="field">
+        <span>{t("setup-device-model")}</span>
+        <OnDevice pick bind:chosen={local} />
+        <small>{t("setup-device-hint")}</small>
+      </div>
+    {/if}
     {#if own}
       <label class="field">
         <span>{t("setup-address")}</span>
@@ -86,6 +101,7 @@
         <input type="text" bind:value={model} placeholder="qwen3.5:4b" autocomplete="off" spellcheck="false" />
       </label>
     {/if}
+    {#if !device}
     <label class="field">
       <span>{own ? t("setup-key-optional") : t("setup-key")}</span>
       <input type="password" bind:value={key} autocomplete="off" />
@@ -94,6 +110,7 @@
         {#if chosen?.keys}<a href={chosen.keys} onclick={(e) => (e.preventDefault(), openLink(chosen.keys))}>{t("setup-key-get", { service: chosen.label })}</a>{/if}
       </small>
     </label>
+    {/if}
 
     <div><button class="btn primary" disabled={!complete || busy}>{embedded ? t("save") : t("setup-start")}</button></div>
   </form>
