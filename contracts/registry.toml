@@ -105,8 +105,8 @@ note = "phone line, both platforms: SIP account over UDP (rsipstack), G.711 over
 
 [[plugin]]
 name = "call-pipecat"
-status = "planned"
-note = "Windows voice pipeline: Python sidecar reusing hotaru-call server/ (Soniox -> Gemini -> Fish)"
+status = "implemented"
+note = "desktop voice of calls: takes call.audio, runs a speech program beside the app (sidecars/call-pipecat: Pipecat, Soniox -> models.chat role call -> Fish, from hotaru-call), reports through call.voice / call.note / call.hangup; not registered on Android"
 
 [[plugin]]
 name = "call-android"

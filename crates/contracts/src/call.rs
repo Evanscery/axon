@@ -211,4 +211,7 @@ pub struct LineState {
     /// Whether a voice is ready to take calls.
     #[serde(default)]
     pub voice: bool,
+    /// Why no voice is ready, in the voice's own words, if it gave any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice_error: Option<String>,
 }

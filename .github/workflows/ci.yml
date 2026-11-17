@@ -19,8 +19,17 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Plugins depend only on the kernel and the contracts
         run: tools/check-deps
+      # The speech program of calls, with Soniox, Fish and the plugin played by the test.
+      - name: Speech program
+        working-directory: sidecars/call-pipecat
+        run: |
+          pip install --quiet uv==0.13.0
+          uv sync --frozen
+          uv run --frozen pytest -q
       # Every test is offline: no model, no mail server, no network.
       - name: Kernel, plugins, host
+        env:
+          AXON_VOICE_PYTHON: ${{ github.workspace }}/sidecars/call-pipecat/.venv/bin/python
         run: cargo test --locked
       - uses: actions/setup-node@v4
         with:
@@ -31,3 +40,24 @@ jobs:
         run: npm run check
       - name: UI build
         run: npm run build
+
+  # Calls on Windows: the line, the voice plugin and the speech program it starts.
+  windows-calls:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: windows-calls
+      - name: Speech program
+        working-directory: sidecars/call-pipecat
+        run: |
+          pip install --quiet uv==0.13.0
+          uv sync --frozen
+          uv run --frozen pytest -q
+      - name: Line and voice
+        env:
+          AXON_VOICE_PYTHON: ${{ github.workspace }}\sidecars\call-pipecat\.venv\Scripts\python.exe
+        run: cargo test --locked -p axon-kernel -p axon-sip -p axon-call-pipecat

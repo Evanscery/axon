@@ -16,6 +16,17 @@ provides the real capability, so the plugin under test cannot tell the differenc
 | scripted HTTP server | plugins/judge tests | the Jev API on a local socket |
 | IMAP and SMTP servers | plugins/mail-imap/tests/support | a mailbox on a local socket |
 | injected clock | plugins/scheduler (`Scheduler::with_clock`) | time |
+| SIP registrar and phone | plugins/sip/tests/sip.rs | a phone service and the other party, with real SIP and RTP on loopback |
+| stand-in line, stand-in speech program | plugins/call-pipecat/tests/voice.rs | the `sip` plugin and the Python program, each end of the plugin's wire |
+| Soniox, Fish and plugin ends | sidecars/call-pipecat/tests | the two speech services (WebSocket on loopback) and the plugin's end of the wire |
+
+The speech program of calls is Python and has its own tests: `uv sync --frozen && uv run
+--frozen pytest -q` in `sidecars/call-pipecat`. With `AXON_VOICE_PYTHON` set to that
+environment's interpreter, `cargo test -p axon-call-pipecat` also starts the real program
+and waits for it to get ready and ask its first question: the one test where the Rust and
+the Python side of the wire meet. CI sets it on Linux and in a Windows job (`windows-calls`),
+which also runs the line's tests there. No test reaches Soniox, Fish, a phone service or a
+model; a call to a real number is a paid run and needs a go-ahead like any other.
 
 CI (.github/workflows/ci.yml) runs exactly this on every push to main, and on any branch
 when started by hand (`gh workflow run ci.yml --ref <branch>`). The dev box builds inside

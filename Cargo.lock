@@ -390,6 +390,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "axon-call-pipecat"
+version = "0.1.0"
+dependencies = [
+ "axon-contracts",
+ "axon-kernel",
+ "axon-testkit",
+ "chrono",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "axon-context"
 version = "0.1.0"
 dependencies = [
@@ -431,6 +446,7 @@ name = "axon-host"
 version = "0.1.0"
 dependencies = [
  "axon-agent",
+ "axon-call-pipecat",
  "axon-context",
  "axon-contracts",
  "axon-judge",

@@ -18,6 +18,10 @@ Code that already exists in the other projects on this machine. Look here (or ru
 - server/reply.py — sentence splitter; EmotionJudge: how a Jev answer is used (`probabilities[choice] < min_probability` → ignore).
 - server/stt.py, server/tts.py — Soniox and Fish services connecting in the background, stall net (FINALIZE after 1.2 s of silence).
 - server/call.py — the pipeline and turn strategies. The Windows call sidecar is this, with the transport swapped.
+  Taken into sidecars/call-pipecat/axon_voice: `stt.py` and `tts.py` (the background-connecting Soniox and Fish
+  services, without push-to-talk), `call.py` (the pipeline, the one retry of a failed model request, speaking into
+  a quiet line). Not taken: the browser transport (→ `transport.py`, 8 kHz frames over the plugin's loopback wire),
+  the LLM services (→ `llm.py` asks the plugin, which calls `models.chat` role `call`), characters, emotions, memory.
 - server/memory.py — table memory. Reference for the memory plugin.
 - tests/ — fakes: FakeTTS, FakeClassifier, FakeClient (google-genai stream + 429), httpx.MockTransport.
 - data/costs.md — spend ledger format (when | service | what | est. USD, budgets in the header).

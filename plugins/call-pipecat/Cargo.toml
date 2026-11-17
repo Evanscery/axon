@@ -1,0 +1,20 @@
+[package]
+name = "axon-call-pipecat"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "The voice of phone calls on a desktop: a speech program (Pipecat: Soniox, Axon's model gateway, Fish Audio) beside the app"
+
+[dependencies]
+axon-kernel.workspace = true
+axon-contracts.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+schemars.workspace = true
+tokio = { workspace = true, features = ["net", "io-util", "process"] }
+tracing.workspace = true
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+
+[dev-dependencies]
+axon-testkit.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time", "net", "io-util"] }

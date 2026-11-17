@@ -36,6 +36,19 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # Runs the speech program of phone calls (plugins/call-pipecat). Same version as
+      # the one sidecars/call-pipecat/uv.lock was made with.
+      - name: uv, shipped beside the app
+        shell: pwsh
+        env:
+          UV_VERSION: "0.13.0"
+          UV_SHA256: "088962f9e7b7bd9ea740c04c650b2a21c8928c345bd99ac24350dc924dba656c"
+        run: |
+          Invoke-WebRequest "https://github.com/astral-sh/uv/releases/download/$env:UV_VERSION/uv-x86_64-pc-windows-msvc.zip" -OutFile uv.zip
+          if ((Get-FileHash uv.zip -Algorithm SHA256).Hash.ToLower() -ne $env:UV_SHA256) { throw "uv.zip is not the file that was pinned" }
+          Expand-Archive uv.zip -DestinationPath uv-unpacked
+          New-Item -ItemType Directory -Force src-tauri/resources | Out-Null
+          Copy-Item uv-unpacked/uv.exe src-tauri/resources/uv.exe
       - name: Installer
         run: npx tauri build --bundles nsis --ci
       - uses: actions/upload-artifact@v4

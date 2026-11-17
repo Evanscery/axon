@@ -1,0 +1,5 @@
+# Desktop only. The voice of phone calls: does nothing until a phone line and the two
+# speech keys are entered; then it runs the speech program from the folder the app sets.
+[[entry]]
+id = "voice"
+name = "call-pipecat"

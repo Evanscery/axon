@@ -155,7 +155,7 @@ P1 契约与骨架：建仓库与 CI（Windows + Android 两条流水线先跑�
 
 MVP = 云端模式下，Android 与 Windows 上邮件 + 主动唤起 + 定时任务 + 聊天 + 记忆可用，中英日三语。MVP 前不做例行汇报；之后依次是技能与反思、Windows 通话、本地模式、Android 通话。
 
-进度：MVP 已交付并通过真实模型验收（2026-11-16）。技能（skills）与反思（reflect，含设置之门 `config.get` / `config.evolve`、进化记录页）已实现。下一项：Windows 通话。
+进度：MVP 已交付并通过真实模型验收（2026-11-16）。技能（skills）与反思（reflect，含设置之门 `config.get` / `config.evolve`、进化记录页）已实现。Windows 通话已实现：线路插件 `sip`（rsipstack，SIP 账号、通话记录、`call.audio` 字节流）+ 语音插件 `call-pipecat`（Rust 插件在回环 TCP 上带起 Python 侧车 `sidecars/call-pipecat`，Soniox → `models.chat` 角色 call → Fish），通话页与“电话”设置，安装包自带 uv（首次使用时下载 Python 运行环境）。尚未打过真实电话：需要 SIP 账号与 Soniox / Fish 密钥，属付费测试。下一项：本地模式。
 
 编码：Opus 5.5（订阅上的 `claude -p --model claude-opus-5-5`）与主会话，界面由主会话写；不用 Sonnet / Haiku。联网搜索与侦察用弱模型，只取结论。
 
