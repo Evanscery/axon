@@ -51,6 +51,10 @@ pub struct VoiceConfig {
     /// How often it does that in a row before it ends the call.
     #[schemars(extend("x-level" = "advanced"))]
     pub quiet_times: u32,
+    /// What does the speaking: `program`, the speech program beside the app (Pipecat;
+    /// desktops), or `native`, the engine built into the app (the only one on phones).
+    #[schemars(extend("x-level" = "advanced"))]
+    pub engine: String,
     /// Start the speech program. Off when it is started by hand, for development.
     #[schemars(extend("x-level" = "advanced"))]
     pub start: bool,
@@ -91,6 +95,7 @@ impl Default for VoiceConfig {
             first_wait_seconds: 3.0,
             quiet_seconds: 8,
             quiet_times: 2,
+            engine: if cfg!(target_os = "android") { "native" } else { "program" }.into(),
             start: true,
             dir: String::new(),
             uv: String::new(),

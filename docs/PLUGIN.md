@@ -26,8 +26,9 @@ writing anything.
    OpenSSL / native-tls; no code that needs a shell or a
    subprocess. The one exception is a plugin whose work is a program beside the app
    (manifest `runtime: Sidecar`, e.g. `call-pipecat`): the code that starts the program
-   sits behind `#[cfg(not(target_os = "android"))]`, the host registers the plugin on
-   desktops only, and the plugin still compiles for Android. Such a plugin listens on
+   sits behind `#[cfg(not(target_os = "android"))]` and the plugin still compiles for
+   Android, where it either is not registered or, like `call-pipecat` (engine
+   `native`), does the program's work in Rust inside the app. Such a plugin listens on
    loopback, hands the program a one-time token in its environment, and trusts only the
    connection that returns it; the program's files are embedded with `include_str!` and
    unpacked where the host says (`dir`).

@@ -1,7 +1,8 @@
 //! What the plugin and the speech program say to each other, over one loopback TCP
 //! connection the program opens. Every message is one byte of kind, four bytes of length
 //! (big endian) and the body: sound in the format of the `call.audio` stream, or one JSON
-//! object with a `type`. The program's end is sidecars/call-pipecat/axon_voice/link.py.
+//! object with a `type`. The program's end is sidecars/call-pipecat/axon_voice/link.py;
+//! the engine built into the app (`native`) speaks the same messages over a pipe.
 
 use axon_contracts::call::Speaker;
 use serde::{Deserialize, Serialize};
@@ -26,7 +27,7 @@ pub struct Said {
 }
 
 /// From the speech program.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum FromVoice {
     /// First message: who it is.
@@ -51,26 +52,26 @@ pub enum FromVoice {
     Unknown,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Listen {
     pub key: String,
     pub languages: Vec<String>,
     /// Another address than the service's own.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Speak {
     pub key: String,
     pub voice: String,
     pub model: String,
     pub latency: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Start {
     pub call: String,
     /// What the model is told about the call.
@@ -89,7 +90,7 @@ pub struct Start {
 }
 
 /// To the speech program.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ToVoice {
     Start(Box<Start>),
@@ -102,7 +103,8 @@ pub enum ToVoice {
     Stop,
 }
 
-pub async fn read<R: AsyncRead + Unpin>(r: &mut R) -> io::Result<Frame> {
+/// One message: its kind and body.
+pub async fn read_raw<R: AsyncRead + Unpin>(r: &mut R) -> io::Result<(u8, Vec<u8>)> {
     let kind = r.read_u8().await?;
     let length = r.read_u32().await? as usize;
     if length > MAX_BODY {
@@ -110,6 +112,12 @@ pub async fn read<R: AsyncRead + Unpin>(r: &mut R) -> io::Result<Frame> {
     }
     let mut body = vec![0; length];
     r.read_exact(&mut body).await?;
+    Ok((kind, body))
+}
+
+/// One message from the speech program.
+pub async fn read<R: AsyncRead + Unpin>(r: &mut R) -> io::Result<Frame> {
+    let (kind, body) = read_raw(r).await?;
     match kind {
         AUDIO => Ok(Frame::Audio(body)),
         JSON => serde_json::from_slice(&body)
@@ -131,7 +139,7 @@ pub async fn write_audio<W: AsyncWrite + Unpin>(w: &mut W, pcm: &[u8]) -> io::Re
     write(w, AUDIO, pcm).await
 }
 
-pub async fn write_json<W: AsyncWrite + Unpin>(w: &mut W, message: &ToVoice) -> io::Result<()> {
+pub async fn write_json<W: AsyncWrite + Unpin, T: Serialize>(w: &mut W, message: &T) -> io::Result<()> {
     let body = serde_json::to_vec(message).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
     write(w, JSON, &body).await
 }
