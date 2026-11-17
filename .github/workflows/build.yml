@@ -126,8 +126,10 @@ jobs:
           # llama-cpp-sys-4 runs CMake in target/<triple>/llama-cmake-cache/<hash>.
           cache=$(find target \( -path '*llama-cmake-cache*' -o -path '*llama-cpp-sys-4*' \) -name CMakeCache.txt | head -1)
           test -n "$cache"
-          grep -E '^CMAKE_(C|CXX)_FLAGS(_RELEASE)?:' "$cache"
-          grep -q 'CMAKE_C_FLAGS_RELEASE:STRING=.*armv8.2-a+dotprod' "$cache"
+          grep -E '^(CMAKE_(C|CXX)_FLAGS(_RELEASE)?|GGML_CPU_ARM_ARCH):' "$cache"
+          grep -q '^CMAKE_C_FLAGS:STRING=-march=armv8.2-a+dotprod$' "$cache"
+          grep -q '^CMAKE_CXX_FLAGS:STRING=-march=armv8.2-a+dotprod$' "$cache"
+          ! grep -E '^[A-Z_]*FLAGS[A-Z_]*:STRING=.*armv8\.[3-9]' "$cache"
       - uses: actions/upload-artifact@v4
         with:
           name: axon-android
