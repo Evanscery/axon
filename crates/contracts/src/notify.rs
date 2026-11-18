@@ -47,15 +47,36 @@ pub struct Send {
     pub actions: Vec<Offer>,
 }
 
-/// A one-tap action: a capability call the user approves by tapping.
+/// A follow-up the user can take: sending a mail draft you wrote (`mail.send`,
+/// `{"draft": id}`) or placing a call you recorded (`call.dial`, `{"call": id}`). Nothing
+/// else is offered. The user sees the draft or the call in full and confirms it first.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Offer {
-    /// Button text.
+    /// A few words on what it does; the app shows its own button text.
+    #[serde(default)]
     pub label: String,
-    /// Capability to call when tapped.
+    /// `mail.send` or `call.dial`.
     pub capability: String,
+    /// `{"draft": id}` or `{"call": id}`.
     #[serde(default)]
     pub arguments: Value,
+}
+
+/// The capabilities an offer may name, each with the one argument it takes: the id of
+/// what the user reviews before confirming.
+pub const OFFERS: [(&str, &str); 2] = [(crate::mail::SEND, "draft"), (crate::call::DIAL, "call")];
+
+impl Offer {
+    /// The id it acts on, when it is an offer the app can show: one of `OFFERS` with its
+    /// argument and nothing else.
+    pub fn target(&self) -> Option<&str> {
+        let (_, key) = OFFERS.iter().find(|(cap, _)| *cap == self.capability)?;
+        let args = self.arguments.as_object()?;
+        if args.len() != 1 {
+            return None;
+        }
+        args.get(*key)?.as_str().filter(|id| !id.trim().is_empty())
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]

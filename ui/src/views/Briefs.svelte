@@ -4,6 +4,7 @@
   import { call, onEvent } from "../lib/host";
   import { t, time } from "../lib/i18n.svelte";
   import Attention from "./Attention.svelte";
+  import DraftCard, { type Draft } from "./DraftCard.svelte";
 
   interface Ref { kind: string; source: string; id: string; label: string }
   interface Offer { label: string; capability: string; arguments: unknown }
@@ -18,15 +19,30 @@
     signal: string | null;
   }
   interface Mail { from: string; subject: string; text: string; ts: number }
+  interface Call { id: string; peer: string; peer_name?: string; state: string; goal: string }
+
+  /** Offers the app shows: the user reviews the draft or the call before anything happens. */
+  const KINDS: Record<string, string> = { "mail.send": "draft", "call.dial": "call" };
+  const target = (o: Offer): string | undefined => {
+    const key = KINDS[o.capability];
+    const args = (o.arguments ?? {}) as Record<string, unknown>;
+    return key && Object.keys(args).length === 1 && typeof args[key] === "string" ? (args[key] as string) : undefined;
+  };
 
   let briefs = $state<Brief[]>([]);
   let loaded = $state(false);
   /** Originals opened under a brief, by `brief id + ref id`. */
   let opened = $state<Record<string, Mail | null>>({});
-  /** Offers the user took, by `brief id + index`. */
-  let acted = $state<Record<string, "busy" | "done">>({});
+  /** Offers the user opened (`brief id + index`), and what came of them. */
+  let shown = $state<Record<string, true>>({});
+  let acted = $state<Record<string, "sent" | "discarded" | "placed" | "dropped">>({});
+  /** Drafts waiting for the user, and calls waiting for a go-ahead. */
+  let drafts = $state<Draft[]>([]);
+  let calls = $state<Call[]>([]);
 
   const accounts = $derived((plugin("mail")?.config?.accounts ?? []).length);
+  /** Drafts not under any brief: shown on their own at the top. */
+  const loose = $derived(drafts.filter((d) => !briefs.some((b) => b.actions.some((o) => o.capability === "mail.send" && target(o) === d.id))));
 
   // Empty lists are left out on the wire.
   const whole = (b: Brief): Brief => ({ ...b, refs: b.refs ?? [], actions: b.actions ?? [], signal: b.signal ?? null });
@@ -34,12 +50,22 @@
   async function load() {
     briefs = ((await attempt(() => call<Brief[]>("notify.list", { limit: 100 }))) ?? []).map(whole);
     loaded = true;
+    await waiting();
+  }
+
+  /** What is waiting for the user. Quiet when mail or calls are not set up. */
+  async function waiting() {
+    if (plugin("mail")) drafts = await call<Draft[]>("mail.drafts").catch(() => drafts);
+    if (plugin("sip") || plugin("phone")) calls = await call<Call[]>("call.list", { state: "waiting" }).catch(() => calls);
   }
 
   onMount(() => {
     void load();
     return onEvent((e) => {
-      if (e.topic === "notify.sent") briefs = [whole(e.payload), ...briefs.filter((b) => b.id !== e.payload.id)];
+      if (e.topic === "notify.sent") {
+        briefs = [whole(e.payload), ...briefs.filter((b) => b.id !== e.payload.id)];
+        void waiting();
+      }
     });
   });
 
@@ -56,17 +82,37 @@
     else delete opened[key];
   }
 
-  async function take(brief: Brief, index: number) {
+  async function open(brief: Brief, index: number) {
     const key = brief.id + index;
-    const offer = brief.actions[index];
-    acted[key] = "busy";
-    const ok = await attempt(async () => {
-      await call(offer.capability, offer.arguments ?? {});
-      await call("notify.feedback", { id: brief.id, signal: "acted" });
-      return true;
-    });
-    if (ok) acted[key] = "done";
-    else delete acted[key];
+    if (shown[key]) delete shown[key];
+    else {
+      shown[key] = true;
+      await waiting();
+    }
+  }
+
+  /** What the user did with an offer; `acted` tells the tuning it was worth sending. */
+  async function settle(brief: Brief, index: number, outcome: "sent" | "discarded" | "placed" | "dropped") {
+    acted[brief.id + index] = outcome;
+    delete shown[brief.id + index];
+    if (outcome === "sent" || outcome === "placed") await call("notify.feedback", { id: brief.id, signal: "acted" }).catch(() => {});
+    await waiting();
+  }
+
+  function drafted(outcome: "sent" | "discarded" | "changed", next?: Draft) {
+    if (outcome === "changed" && next) drafts = drafts.map((d) => (d.id === next.id ? next : d));
+    else void waiting();
+  }
+
+  async function dial(c: Call, brief: Brief, index: number) {
+    if (await attempt(async () => (await call("call.dial", { call: c.id }), true))) {
+      await settle(brief, index, "placed");
+      app.tab = "calls";
+    }
+  }
+
+  async function drop(c: Call, brief: Brief, index: number) {
+    if (await attempt(async () => (await call("call.hangup", { call: c.id }), true))) await settle(brief, index, "dropped");
   }
 
   async function feedback(brief: Brief, signal: "up" | "down" | "muted") {
@@ -80,6 +126,15 @@
     <h1>{t("briefs-title")}</h1>
   </header>
   <Attention />
+
+  {#if loose.length}
+    <section class="stack">
+      <h2 class="small">{t("drafts-waiting", { count: loose.length })}</h2>
+      {#each loose as d (d.id)}
+        <DraftCard draft={d} done={drafted} />
+      {/each}
+    </section>
+  {/if}
 
   {#if loaded && briefs.length === 0}
     <div class="empty stack">
@@ -115,12 +170,49 @@
             </div>
           {/if}
 
+          {#each brief.actions as offer, i}
+            {@const key = brief.id + i}
+            {@const id = target(offer)}
+            {#if id && shown[key]}
+              {#if offer.capability === "mail.send"}
+                {@const d = drafts.find((x) => x.id === id)}
+                {#if d}
+                  <DraftCard draft={d} done={(o, next) => (o === "changed" ? drafted(o, next) : settle(brief, i, o === "sent" ? "sent" : "discarded"))} />
+                {:else}
+                  <p class="small muted">{t("briefs-draft-gone")}</p>
+                {/if}
+              {:else}
+                {@const c = calls.find((x) => x.id === id)}
+                {#if c}
+                  <div class="call">
+                    <dl>
+                      <dt>{t("briefs-call-to")}</dt><dd>{c.peer_name ? `${c.peer_name} (${c.peer})` : c.peer}</dd>
+                      <dt>{t("briefs-call-goal")}</dt><dd>{c.goal}</dd>
+                    </dl>
+                    <div class="row">
+                      <button class="btn primary" onclick={() => dial(c, brief, i)}>{t("calls-place")}</button>
+                      <button class="btn quiet danger" onclick={() => drop(c, brief, i)}>{t("briefs-call-drop")}</button>
+                    </div>
+                  </div>
+                {:else}
+                  <p class="small muted">{t("briefs-call-gone")}</p>
+                {/if}
+              {/if}
+            {/if}
+          {/each}
+
           <div class="row foot">
             {#each brief.actions as offer, i}
               {@const state = acted[brief.id + i]}
-              <button class="btn" disabled={!!state} onclick={() => take(brief, i)}>
-                {state === "done" ? t("briefs-done") : offer.label}
-              </button>
+              {#if target(offer)}
+                {#if state}
+                  <span class="small muted done">{t(`briefs-${state}`)}</span>
+                {:else}
+                  <button class="btn" aria-expanded={!!shown[brief.id + i]} onclick={() => open(brief, i)}>
+                    {t(offer.capability === "mail.send" ? "briefs-review-draft" : "briefs-review-call")}
+                  </button>
+                {/if}
+              {/if}
             {/each}
             <span class="rate">
               <button class="btn quiet" aria-pressed={brief.signal === "up"} onclick={() => feedback(brief, "up")}>{t("briefs-useful")}</button>
@@ -157,7 +249,12 @@
     font-size: var(--text-s); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   blockquote { margin: 0; padding: 0.2rem 0 0.2rem 0.9rem; border-left: 2px solid var(--line); display: grid; gap: 0.3rem; font-size: var(--text-m); max-height: 22rem; overflow-y: auto; }
-  .foot { margin-top: 0.3rem; }
+  .foot { margin-top: 0.3rem; align-items: center; }
+  .done { padding: 0 0.3rem; }
+  .call { display: grid; gap: 0.6rem; padding: 0.8rem 0.9rem; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); }
+  .call dl { display: grid; grid-template-columns: auto 1fr; gap: 0.15rem 0.8rem; margin: 0; font-size: var(--text-s); }
+  .call dt { color: var(--muted); }
+  .call dd { margin: 0; overflow-wrap: anywhere; }
   .rate { margin-inline-start: auto; display: flex; }
   .rate .btn { font-size: var(--text-s); }
   .rate .btn[aria-pressed="true"] { color: var(--stain); font-weight: 600; }

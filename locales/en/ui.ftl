@@ -33,10 +33,33 @@ briefs-add-mail = Connect a mail account
 briefs-urgent = Needs you now
 briefs-digest = Summary
 briefs-original = Original
-briefs-done = Done
 briefs-useful = Useful
 briefs-not-useful = Not useful
 briefs-mute = Don't tell me about this
+briefs-review-draft = Review the draft
+briefs-review-call = Review the call
+briefs-sent = Sent
+briefs-discarded = Draft discarded
+briefs-placed = Call placed
+briefs-dropped = Call dropped
+briefs-draft-gone = This draft has already been sent or discarded.
+briefs-call-gone = This call has already been placed or dropped.
+briefs-call-to = To
+briefs-call-goal = What it will ask
+briefs-call-drop = Don't call
+drafts-waiting = { $count ->
+    [one] One draft waits for you
+   *[other] { $count } drafts wait for you
+}
+draft-to = To
+draft-cc = Cc
+draft-subject = Subject
+draft-body = Message
+draft-from = From
+draft-no-subject = (no subject)
+draft-send = Send
+draft-edit = Edit
+draft-discard = Discard
 
 attention = Attention level
 level-quiet = Quiet

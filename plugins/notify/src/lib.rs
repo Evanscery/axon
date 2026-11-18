@@ -71,8 +71,9 @@ impl Plugin for Notify {
         ctx.provide(FnCapability::new(
             notify::SEND,
             "Tell the user something. Write the conclusion first, then what you suggest doing; a few sentences at most. \
-             `refs` point back to the originals (the user can open them); `actions` offer one-tap follow-ups such as \
-             sending a draft you prepared. urgency: urgent = needs the user now, normal = should see it soon, \
+             `refs` point back to the originals (the user can open them); `actions` offer the user a draft you wrote \
+             (mail.send with {\"draft\": id}) or a call you recorded (call.dial with {\"call\": id}) to \
+             review and confirm; nothing else can be offered. urgency: urgent = needs the user now, normal = should see it soon, \
              digest = a summary to read at leisure.",
             move |args: Send, cx| {
                 let c = c.clone();
@@ -86,6 +87,12 @@ impl Plugin for Notify {
                     }
                     if args.title.trim().is_empty() || args.body.trim().is_empty() {
                         return Err(refuse("title and body are both required"));
+                    }
+                    if let Some(bad) = args.actions.iter().find(|o| o.target().is_none()) {
+                        return Err(refuse(format!(
+                            "an action may only be mail.send with {{\"draft\": id}} or call.dial with {{\"call\": id}}; got {} {}",
+                            bad.capability, bad.arguments
+                        )));
                     }
                     let len = args.body.chars().count();
                     if len > max {

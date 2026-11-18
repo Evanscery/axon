@@ -113,6 +113,10 @@ pub struct Mail {
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct DraftArgs {
+    /// Id of a draft to rewrite instead of writing a new one. It keeps its id, account and
+    /// threading; `to`, `cc` and `subject` replace the draft's when given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub draft: Option<String>,
     /// Account to send from. Leave out for the default account, or the account of the
     /// mail being replied to.
     #[serde(default, skip_serializing_if = "Option::is_none")]

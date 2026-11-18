@@ -704,6 +704,9 @@ impl Inner {
     // ── Drafts and sending ──────────────────────────────────────────────────────────
 
     async fn draft(&self, args: DraftArgs, caller: &str) -> Result<Draft> {
+        if let Some(id) = args.draft.clone() {
+            return self.rewrite(&id, args, caller);
+        }
         let (acc, original) = match (&args.reply_to, &args.account) {
             (Some(reply), Some(id)) => {
                 let acc = self.account(id, mail::DRAFT)?;
@@ -783,6 +786,33 @@ impl Inner {
             },
         )?;
         Ok(draft)
+    }
+
+    /// The user's (or the model's) changes to a waiting draft.
+    fn rewrite(&self, id: &str, args: DraftArgs, caller: &str) -> Result<Draft> {
+        let mut stored = db::draft(&self.ctx.store, id)?
+            .ok_or_else(|| invalid(mail::DRAFT, format!("there is no draft {id:?}")))?;
+        let d = &mut stored.draft;
+        if !args.to.is_empty() {
+            d.to = args.to;
+        }
+        if d.to.iter().all(|t| t.trim().is_empty()) {
+            return Err(invalid(mail::DRAFT, "give at least one recipient in `to`"));
+        }
+        if !args.cc.is_empty() {
+            d.cc = args.cc;
+        }
+        for a in d.to.iter().chain(&d.cc) {
+            smtp::mailbox(a, mail::DRAFT)?;
+        }
+        if !args.subject.trim().is_empty() {
+            d.subject = args.subject.trim().to_string();
+        }
+        d.body = args.body;
+        d.ts = now_ms();
+        d.by = caller.to_string();
+        db::save_draft(&self.ctx.store, &stored)?;
+        Ok(stored.draft)
     }
 
     async fn send(&self, args: SendArgs, caller: &str) -> Result<Sent> {

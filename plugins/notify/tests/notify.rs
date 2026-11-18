@@ -38,6 +38,31 @@ async fn only_a_model_run_can_notify_the_user() {
 }
 
 #[tokio::test]
+async fn an_action_is_only_a_draft_or_a_call_for_the_user_to_review() {
+    let k = kernel().await;
+    let mut ok = message();
+    ok["actions"] = json!([
+        { "label": "Send reply", "capability": "mail.send", "arguments": { "draft": "d1" } },
+        { "label": "Call back", "capability": "call.dial", "arguments": { "call": "c1" } },
+    ]);
+    k.invoke(notify::SEND, ok, "agent:wake:r").await.unwrap();
+    for bad in [
+        json!({ "label": "Later", "capability": "wake.set_level", "arguments": { "level": "quiet" } }),
+        json!({ "label": "Send", "capability": "mail.send", "arguments": {} }),
+        json!({ "label": "Send", "capability": "mail.send", "arguments": { "draft": "d1", "to": "x@y" } }),
+        json!({ "label": "Call", "capability": "call.dial", "arguments": { "draft": "d1" } }),
+        json!({ "label": "Forget", "capability": "memory.forget", "arguments": { "id": "m1" } }),
+    ] {
+        let mut m = message();
+        m["actions"] = json!([bad.clone()]);
+        let err = k.invoke(notify::SEND, m, "agent:wake:r").await.unwrap_err();
+        assert!(matches!(err, Error::InvalidArgs { .. }), "{bad}: {err}");
+    }
+    let list: Vec<Notification> = serde_json::from_value(k.invoke(notify::LIST, json!({}), "ui").await.unwrap()).unwrap();
+    assert_eq!(list.len(), 1);
+}
+
+#[tokio::test]
 async fn an_overlong_or_empty_notification_goes_back_to_the_model() {
     let k = kernel().await;
     let mut long = message();
