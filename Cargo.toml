@@ -1,7 +1,7 @@
 [workspace]
-members = ["crates/kernel", "crates/contracts", "crates/testkit", "crates/devserver", "crates/host", "crates/accept", "plugins/*", "src-tauri"]
+members = ["crates/kernel", "crates/contracts", "crates/testkit", "crates/devserver", "crates/host", "crates/accept", "crates/integration", "plugins/*", "src-tauri"]
 # The shell needs a platform webview to build; everything else builds and tests anywhere.
-default-members = ["crates/kernel", "crates/contracts", "crates/testkit", "crates/devserver", "crates/host", "crates/accept", "plugins/*"]
+default-members = ["crates/kernel", "crates/contracts", "crates/testkit", "crates/devserver", "crates/host", "crates/accept", "crates/integration", "plugins/*"]
 resolver = "2"
 # Patched copies of outside crates (see third_party/README.md); not members.
 exclude = ["third_party"]

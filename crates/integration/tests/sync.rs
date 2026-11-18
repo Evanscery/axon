@@ -1,4 +1,4 @@
-//! Devices that sync through one folder: each its own kernel with the real memory and
+//! Devices that sync (plugin sync) through one folder: each its own kernel with the real memory and
 //! skills plugins, the folder a temporary directory. Nothing leaves the machine.
 
 use axon_contracts::memory::{self, State};

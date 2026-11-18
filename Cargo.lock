@@ -516,6 +516,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "axon-external-agent"
+version = "0.1.0"
+dependencies = [
+ "axon-contracts",
+ "axon-kernel",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "axon-host"
 version = "0.1.0"
 dependencies = [
@@ -524,6 +537,7 @@ dependencies = [
  "axon-call-pipecat",
  "axon-context",
  "axon-contracts",
+ "axon-external-agent",
  "axon-judge",
  "axon-kernel",
  "axon-mail-imap",
@@ -545,6 +559,21 @@ dependencies = [
  "tokio",
  "toml 0.9.12+spec-1.1.0",
  "tracing",
+]
+
+[[package]]
+name = "axon-integration"
+version = "0.1.0"
+dependencies = [
+ "axon-contracts",
+ "axon-kernel",
+ "axon-memory",
+ "axon-skills",
+ "axon-sync",
+ "axum",
+ "dav-server",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]
@@ -799,12 +828,8 @@ dependencies = [
  "argon2",
  "axon-contracts",
  "axon-kernel",
- "axon-memory",
- "axon-skills",
- "axum",
  "chacha20poly1305",
  "data-encoding",
- "dav-server",
  "getrandom 0.3.4",
  "hkdf",
  "reqwest",
