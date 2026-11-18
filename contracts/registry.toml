@@ -23,7 +23,7 @@ note = "models inside the app: llama.cpp in-process (crate llama-cpp-4: chat tem
 [[plugin]]
 name = "models-litert"
 status = "reserved"
-note = "LiteRT-LM provider (Gemma on NPU/GPU)"
+note = "LiteRT-LM (Gemma on GPU/NPU). Checked 2026-11-18: v0.19.1 ships a prebuilt C API (litert_lm_c_api-1.0.0.zip, Apache-2.0: liblitert-lm for android_arm64 22 MB, windows_x86_64 53 MB, linux) with a conversation API taking system, tools and messages as JSON and streaming by callback. The place is not a plugin: a second engine behind models-local's Engine trait (entry.engine = litert, .litertlm files), loaded with libloading, so catalog, downloads, checksums, idle release and the gateway's local protocol stay one. Waits for a device to prove a gain: the C library alone runs on CPU, where llama.cpp already does; GPU needs Dawn (libwebgpu_dawn), NPU vendor dispatch libraries"
 
 [[plugin]]
 name = "judge"
@@ -48,12 +48,12 @@ note = "IMAP IDLE + SMTP (async-imap, lettre, mail-parser); one entry, accounts 
 [[plugin]]
 name = "mail-gmail"
 status = "reserved"
-note = "Gmail REST connector; restricted scopes need CASA, so advanced mode with the user's own OAuth client"
+note = "Gmail REST connector. Not needed now: mail-imap signs in to Gmail with OAuth and reads over IMAP IDLE (XOAUTH2); Gmail's push (Pub/Sub) needs a server this app does not have. Kept in case Google closes IMAP"
 
 [[plugin]]
 name = "mail-graph"
 status = "reserved"
-note = "Microsoft Graph connector (Outlook)"
+note = "Microsoft Graph connector (Outlook). Not needed now: mail-imap signs in to Outlook / Microsoft 365 with OAuth over IMAP IDLE (XOAUTH2); Graph's change notifications need a server. Kept in case Microsoft closes IMAP"
 
 [[plugin]]
 name = "wake"
@@ -118,7 +118,7 @@ note = "the user's speaker and microphone: plays call.monitor when the user list
 [[plugin]]
 name = "call-hfp"
 status = "reserved"
-note = "Bluetooth hands-free bridge on Windows (real SIM number); feasibility unproven"
+note = "Bluetooth hands-free bridge on Windows (real SIM number). Windows gives apps no hands-free (HF) role: its HFP driver is the audio gateway for headsets and owns SCO audio; Phone Link uses a private stack. The open route is a dedicated USB Bluetooth adapter on WinUSB driven by a userspace stack (Google Bumble, Apache-2.0, has HFP HF and SCO), speaking call.audio like sip. Needs that hardware to try"
 
 [[plugin]]
 name = "mcp-client"
