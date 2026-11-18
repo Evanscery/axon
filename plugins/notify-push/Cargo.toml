@@ -1,0 +1,21 @@
+[package]
+name = "axon-notify-push"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "The assistant's notifications sent on to the user's phone through ntfy or a Telegram bot"
+
+[dependencies]
+axon-kernel.workspace = true
+axon-contracts.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+schemars.workspace = true
+tokio = { workspace = true, features = ["sync", "rt", "time"] }
+tracing.workspace = true
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
+
+[dev-dependencies]
+axon-testkit.workspace = true
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net"] }
+axum = { version = "0.8", default-features = false, features = ["tokio", "http1", "json"] }

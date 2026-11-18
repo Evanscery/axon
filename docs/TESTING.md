@@ -18,6 +18,7 @@ provides the real capability, so the plugin under test cannot tell the differenc
 | provider's sign-in | plugins/mail-imap/tests/mail_imap.rs | a mail provider's OAuth (consent page that agrees at once, PKCE checked, token and renewal, a withdrawn grant) on loopback (axum) |
 | injected clock | plugins/scheduler (`Scheduler::with_clock`) | time |
 | SIP registrar and phone | plugins/sip/tests/sip.rs | a phone service and the other party, with real SIP and RTP on loopback |
+| ntfy and Telegram Bot API | plugins/notify-push/tests/push.rs | the two push services on loopback (axum): what is posted, urgency filter, a refusal tried again, finding the chat, a wrong token kept out of errors |
 | stand-in sound system and line | plugins/audio-device/tests/audio.rs | the speaker and microphone (16 kHz, read and spoken into by the test) and the line's `call.monitor` |
 | stand-in line, stand-in speech program | plugins/call-pipecat/tests/voice.rs | the `sip` plugin and the Python program, each end of the plugin's wire |
 | Soniox, Fish and plugin ends | sidecars/call-pipecat/tests | the two speech services (WebSocket on loopback) and the plugin's end of the wire |

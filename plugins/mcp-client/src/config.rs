@@ -134,20 +134,7 @@ impl Server {
             // A program can send anything anywhere.
             return Egress::ThirdParty;
         }
-        let host = self.url.split("://").nth(1).unwrap_or("").split(['/', '?', '#']).next().unwrap_or("");
-        let host = host.rsplit_once('@').map(|(_, h)| h).unwrap_or(host);
-        let name = if host.starts_with('[') {
-            host.split(']').next().unwrap_or("").trim_start_matches('[')
-        } else {
-            host.split(':').next().unwrap_or("")
-        };
-        let local = name.eq_ignore_ascii_case("localhost")
-            || name.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback());
-        if local {
-            Egress::UserEndpoint
-        } else {
-            Egress::ThirdParty
-        }
+        Egress::of_url(self.url.trim())
     }
 }
 

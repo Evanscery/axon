@@ -30,6 +30,27 @@ pub enum Egress {
     ThirdParty,
 }
 
+impl Egress {
+    /// For a service at `url`: one on this machine is the user's own, anything else a
+    /// third party.
+    pub fn of_url(url: &str) -> Egress {
+        let host = url.split("://").nth(1).unwrap_or("").split(['/', '?', '#']).next().unwrap_or("");
+        let host = host.rsplit_once('@').map(|(_, h)| h).unwrap_or(host);
+        let name = if host.starts_with('[') {
+            host.split(']').next().unwrap_or("").trim_start_matches('[')
+        } else {
+            host.split(':').next().unwrap_or("")
+        };
+        let local = name.eq_ignore_ascii_case("localhost")
+            || name.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback());
+        if local {
+            Egress::UserEndpoint
+        } else {
+            Egress::ThirdParty
+        }
+    }
+}
+
 /// How a plugin runs. Only `Native` exists in the first version; the others are named
 /// now so a manifest never has to change shape later.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]

@@ -284,6 +284,26 @@ cfg-call-pipecat-voice-note = 話す声：Fish Audio の声の id。空：Fish A
 cfg-call-pipecat-voice_model = 音声モデル
 cfg-call-pipecat-voice_model-note = Fish Audio のモデル。
 
+## notify-ntfy
+cfg-notify-ntfy-topic = トピック
+cfg-notify-ntfy-topic-note = スマートフォンの ntfy アプリが購読するトピック。空欄：オフ。ntfy.sh ではトピックを知っている人は誰でも読めるので、長くランダムな名前にしてください。
+cfg-notify-ntfy-server = サーバー
+cfg-notify-ntfy-server-note = ntfy サーバー。
+cfg-notify-ntfy-token = アクセストークン
+cfg-notify-ntfy-token-note = サーバーが求める場合に入力します。シークレットストアに保存されます。
+cfg-notify-ntfy-least = 最低の緊急度
+cfg-notify-ntfy-least-note = この緊急度以上の通知だけを送ります。
+
+## notify-telegram
+cfg-notify-telegram-token = ボットのトークン
+cfg-notify-telegram-token-note = @BotFather から受け取ったボットのトークン。シークレットストアに保存されます。
+cfg-notify-telegram-chat = チャット
+cfg-notify-telegram-chat-note = ボットが書き込むチャット：あなたとボットのチャット。空欄：オフ。
+cfg-notify-telegram-least = 最低の緊急度
+cfg-notify-telegram-least-note = この緊急度以上の通知だけを送ります。
+cfg-notify-telegram-api = Bot API のアドレス
+cfg-notify-telegram-api-note = Telegram Bot API のアドレス。
+
 ## audio-device
 cfg-audio-device-input = マイク
 cfg-audio-device-output = スピーカー
@@ -317,4 +337,6 @@ part-reflect = 振り返り
 part-sip = 電話回線
 part-call-pipecat = 通話の音声
 part-audio-device = 音声デバイス
+part-notify-ntfy = スマートフォンへ通知（ntfy）
+part-notify-telegram = スマートフォンへ通知（Telegram）
 part-mcp-client = 接続したツール

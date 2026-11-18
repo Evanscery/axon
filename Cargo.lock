@@ -504,6 +504,7 @@ dependencies = [
  "axon-models",
  "axon-models-local",
  "axon-notify",
+ "axon-notify-push",
  "axon-reflect",
  "axon-scheduler",
  "axon-sip",
@@ -654,6 +655,22 @@ dependencies = [
  "axon-kernel",
  "axon-testkit",
  "rusqlite",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "axon-notify-push"
+version = "0.1.0"
+dependencies = [
+ "axon-contracts",
+ "axon-kernel",
+ "axon-testkit",
+ "axum",
+ "reqwest",
  "schemars 1.2.3",
  "serde",
  "serde_json",

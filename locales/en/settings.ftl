@@ -165,6 +165,18 @@ cfg-call-pipecat-uv = uv program
 cfg-call-pipecat-voice = Voice
 cfg-call-pipecat-voice_model = Voice model
 
+## notify-ntfy
+cfg-notify-ntfy-topic = Topic
+cfg-notify-ntfy-server = Server
+cfg-notify-ntfy-token = Access token
+cfg-notify-ntfy-least = From urgency
+
+## notify-telegram
+cfg-notify-telegram-token = Bot token
+cfg-notify-telegram-chat = Chat
+cfg-notify-telegram-least = From urgency
+cfg-notify-telegram-api = Bot API address
+
 ## audio-device
 cfg-audio-device-input = Microphone
 cfg-audio-device-output = Speaker
@@ -193,4 +205,6 @@ part-reflect = Reflection
 part-sip = Phone line
 part-call-pipecat = Call voice
 part-audio-device = Sound devices
+part-notify-ntfy = Push to phone (ntfy)
+part-notify-telegram = Push to phone (Telegram)
 part-mcp-client = Connected tools

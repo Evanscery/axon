@@ -10,6 +10,7 @@
   import Skills from "./Skills.svelte";
   import Evolution from "./Evolution.svelte";
   import Phone from "./Phone.svelte";
+  import Push from "./Push.svelte";
   import SchemaForm from "./SchemaForm.svelte";
   import OnDevice from "./OnDevice.svelte";
 
@@ -85,6 +86,14 @@
     <h2>{t("settings-mail")}</h2>
     <MailAccounts />
   </section>
+
+  {#if plugin("ntfy") || plugin("telegram")}
+    <section class="group">
+      <h2>{t("settings-push")}</h2>
+      <p class="small muted">{t("settings-push-note")}</p>
+      <Push />
+    </section>
+  {/if}
 
   {#if plugin("mcp")}
     <section class="group">
