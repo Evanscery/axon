@@ -284,6 +284,26 @@ cfg-call-pipecat-voice-note = 说话用的声音：Fish Audio 的声音 id。留
 cfg-call-pipecat-voice_model = 语音模型
 cfg-call-pipecat-voice_model-note = Fish Audio 的模型。
 
+## notify-ntfy
+cfg-notify-ntfy-topic = 主题
+cfg-notify-ntfy-topic-note = 手机上的 ntfy 应用订阅的主题。留空：关闭。ntfy.sh 上任何知道主题的人都能读到，所以要用足够长的随机名称。
+cfg-notify-ntfy-server = 服务器
+cfg-notify-ntfy-server-note = ntfy 服务器。
+cfg-notify-ntfy-token = 访问令牌
+cfg-notify-ntfy-token-note = 服务器要求时填写。保存在密钥库。
+cfg-notify-ntfy-least = 最低紧急程度
+cfg-notify-ntfy-least-note = 只推送至少这么紧急的通知。
+
+## notify-telegram
+cfg-notify-telegram-token = 机器人令牌
+cfg-notify-telegram-token-note = 从 @BotFather 得到的机器人令牌。保存在密钥库。
+cfg-notify-telegram-chat = 会话
+cfg-notify-telegram-chat-note = 机器人发消息的会话：你和机器人的私聊。留空：关闭。
+cfg-notify-telegram-least = 最低紧急程度
+cfg-notify-telegram-least-note = 只推送至少这么紧急的通知。
+cfg-notify-telegram-api = Bot API 地址
+cfg-notify-telegram-api-note = Telegram Bot API 的地址。
+
 ## audio-device
 cfg-audio-device-input = 麦克风
 cfg-audio-device-output = 扬声器
@@ -317,4 +337,6 @@ part-reflect = 反思
 part-sip = 电话线路
 part-call-pipecat = 通话语音
 part-audio-device = 声音设备
+part-notify-ntfy = 推送到手机（ntfy）
+part-notify-telegram = 推送到手机（Telegram）
 part-mcp-client = 连接的工具

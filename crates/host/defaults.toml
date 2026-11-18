@@ -114,6 +114,16 @@ name = "call-pipecat"
 id = "audio"
 name = "audio-device"
 
+# The assistant's notifications on the user's phone, for a desktop they are away from:
+# off until a topic or a bot is entered.
+[[entry]]
+id = "ntfy"
+name = "notify-ntfy"
+
+[[entry]]
+id = "telegram"
+name = "notify-telegram"
+
 # Tools of MCP servers: none until the user adds a server in the settings.
 [[entry]]
 id = "mcp"

@@ -67,11 +67,13 @@ note = "what the assistant tells the user: only a model run may write it; kept w
 
 [[plugin]]
 name = "notify-telegram"
-status = "reserved"
+status = "implemented"
+note = "crate axon-notify-push: notify.sent on to the user's Telegram bot chat, from a chosen urgency on; for a desktop the user is away from"
 
 [[plugin]]
 name = "notify-ntfy"
-status = "reserved"
+status = "implemented"
+note = "crate axon-notify-push: notify.sent on to an ntfy topic (ntfy.sh or the user's own server), from a chosen urgency on"
 
 [[plugin]]
 name = "scheduler"
@@ -392,6 +394,24 @@ id = "notify.list"
 owner = "notify"
 status = "implemented"
 note = "ListQuery -> Vec<Notification>"
+
+[[capability]]
+id = "ntfy.test"
+owner = "notify-ntfy"
+status = "implemented"
+note = "{} -> {}: a test notification, or why not"
+
+[[capability]]
+id = "telegram.test"
+owner = "notify-telegram"
+status = "implemented"
+note = "{} -> {}: a test notification, or why not"
+
+[[capability]]
+id = "telegram.chats"
+owner = "notify-telegram"
+status = "implemented"
+note = "{} -> Vec<push::Chat>: chats that wrote to the bot lately (getUpdates), to pick the user's"
 
 [[capability]]
 id = "notify.feedback"
