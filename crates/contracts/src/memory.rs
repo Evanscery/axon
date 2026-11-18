@@ -12,6 +12,11 @@ pub const SNAPSHOT: &str = "memory.snapshot";
 pub const REMEMBER: &str = "memory.remember";
 /// `{}` → `State`.
 pub const STATE: &str = "memory.state";
+/// Both lists for the user's other devices (`axon_contracts::sync`): key `<target>:<text>`,
+/// value `{target, text}`.
+pub const SYNC_STATE: &str = "memory.sync_state";
+/// Takes what another device changed. Limits do not apply: the model tidies up later.
+pub const SYNC_APPLY: &str = "memory.sync_apply";
 
 /// Payload `Changed`.
 pub const TOPIC_CHANGED: &str = "memory.changed";

@@ -7,6 +7,7 @@
   import MailAccounts from "./MailAccounts.svelte";
   import McpServers from "./McpServers.svelte";
   import Scripts from "./Scripts.svelte";
+  import Sync from "./Sync.svelte";
   import Memory from "./Memory.svelte";
   import Skills from "./Skills.svelte";
   import Evolution from "./Evolution.svelte";
@@ -87,6 +88,14 @@
     <h2>{t("settings-mail")}</h2>
     <MailAccounts />
   </section>
+
+  {#if plugin("sync")}
+    <section class="group">
+      <h2>{t("settings-sync")}</h2>
+      <p class="small muted">{t("settings-sync-note")}</p>
+      <Sync />
+    </section>
+  {/if}
 
   {#if plugin("ntfy") || plugin("telegram")}
     <section class="group">

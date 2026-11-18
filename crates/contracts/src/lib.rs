@@ -27,6 +27,7 @@ pub mod script;
 pub mod reflect;
 pub mod schedule;
 pub mod skills;
+pub mod sync;
 pub mod wake;
 
 pub use item::Item;

@@ -27,6 +27,11 @@ pub const EXPORT: &str = "skills.export";
 pub const ENABLE: &str = "skills.enable";
 /// `Revert` → `Written`: put a skill back to what it was before a change.
 pub const REVERT: &str = "skills.revert";
+/// The skills for the user's other devices (`axon_contracts::sync`): key the name, value
+/// `{description, body, enabled}`.
+pub const SYNC_STATE: &str = "skills.sync_state";
+/// Takes what another device changed; a skill that does not fit stays out.
+pub const SYNC_APPLY: &str = "skills.sync_apply";
 
 /// Payload `Changed`.
 pub const TOPIC_CHANGED: &str = "skills.changed";
