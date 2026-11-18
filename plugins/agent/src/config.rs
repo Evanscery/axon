@@ -63,7 +63,7 @@ impl Default for AgentConfig {
                 "call.list",
                 "call.read",
                 "mcp.*",
-                "script.*",
+                "script.*", "external.*",
             ]),
             deny: BTreeMap::from(
                 [

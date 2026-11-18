@@ -65,7 +65,7 @@ pub enum Runtime {
     Sidecar,
     /// Runs scripts in an embedded runtime (`script-host`), as capabilities of its own.
     Script,
-    /// Reserved: an outside agent attached over ACP.
+    /// Outside agents that speak ACP (`external-agent`), as capabilities of its own.
     ExternalAgent,
 }
 

@@ -7,6 +7,7 @@
   import MailAccounts from "./MailAccounts.svelte";
   import McpServers from "./McpServers.svelte";
   import Scripts from "./Scripts.svelte";
+  import Externals from "./Externals.svelte";
   import Sync from "./Sync.svelte";
   import Memory from "./Memory.svelte";
   import Skills from "./Skills.svelte";
@@ -118,6 +119,14 @@
       <h2>{t("settings-scripts")}</h2>
       <p class="small muted">{t("settings-scripts-note")}</p>
       <Scripts />
+    </section>
+  {/if}
+
+  {#if app.advanced && plugin("external")}
+    <section class="group">
+      <h2>{t("settings-externals")}</h2>
+      <p class="small muted">{t("settings-externals-note")}</p>
+      <Externals />
     </section>
   {/if}
 

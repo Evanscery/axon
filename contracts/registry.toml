@@ -137,8 +137,8 @@ note = "plugins written as scripts: JavaScript in an embedded QuickJS (rquickjs)
 
 [[plugin]]
 name = "external-agent"
-status = "reserved"
-note = "an outside agent (dsh, pi) attached over ACP / JSON-RPC, Windows"
+status = "implemented"
+note = "outside agents that speak ACP v1 (Claude Code's ACP adapter, Gemini CLI, Codex, goose, dsh) started as programs on desktops; each becomes the tool external.<agent>; its permission requests answered by the settings (read / edit / all); closed when idle"
 
 # ── Topics ───────────────────────────────────────────────────────────────────────────
 
@@ -808,6 +808,18 @@ id = "skills.sync_apply"
 owner = "skills"
 status = "implemented"
 note = "Apply{put, delete} -> {}: another device's changes; one without room in the index comes in switched off"
+
+[[capability]]
+id = "external.*"
+owner = "external-agent"
+status = "implemented"
+note = "family: one capability external.<agent> per agent in the settings; Task{task, session?} -> Answer{text, session, stop, steps, refused}"
+
+[[capability]]
+id = "externals.list"
+owner = "external-agent"
+status = "implemented"
+note = "{} -> Agents{programs, agents: Vec<Agent{agent, state, error, program}>}"
 
 [[capability]]
 id = "script.*"

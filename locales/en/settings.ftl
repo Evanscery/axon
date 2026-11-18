@@ -182,6 +182,11 @@ cfg-script-host-scripts = Scripts
 cfg-script-host-memory_mb = Memory per script (MB)
 cfg-script-host-seconds = Time limit (seconds)
 
+## external-agent
+cfg-external-agent-agents = Agents
+cfg-external-agent-minutes = Minutes one task may take
+cfg-external-agent-idle_minutes = Minutes before an unused agent is closed
+
 ## sync
 cfg-sync-storage = Storage
 cfg-sync-folder = Folder
@@ -221,6 +226,7 @@ part-sip = Phone line
 part-call-pipecat = Call voice
 part-audio-device = Sound devices
 part-sync = Other devices
+part-external-agent = Outside agents
 part-script-host = Scripts
 part-notify-ntfy = Push to phone (ntfy)
 part-notify-telegram = Push to phone (Telegram)
