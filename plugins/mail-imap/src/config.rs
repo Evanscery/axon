@@ -59,6 +59,21 @@ pub enum Security {
     None,
 }
 
+/// How the account logs in to its servers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum SignIn {
+    /// A password or app password.
+    #[default]
+    Password,
+    /// In the browser, with a Microsoft account (Outlook.com, Hotmail, Microsoft 365).
+    Microsoft,
+    /// In the browser, with a Google account.
+    Google,
+    /// In the browser, with the addresses given below.
+    Other,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct Account {
@@ -77,6 +92,25 @@ pub struct Account {
     /// Password or app password. Kept in the secret store, never in the config.
     #[schemars(extend("x-level" = "basic"))]
     pub password: axon_kernel::Secret,
+    /// Password, or signing in in the browser.
+    #[schemars(extend("x-level" = "basic"))]
+    pub sign_in: SignIn,
+    /// The app's client id at the provider, for signing in in the browser. Empty: the
+    /// one built into Axon, where there is one.
+    #[schemars(extend("x-level" = "advanced"))]
+    pub oauth_client_id: String,
+    /// The client secret that goes with your own client id, if the provider gave one.
+    #[schemars(extend("x-level" = "advanced"))]
+    pub oauth_client_secret: axon_kernel::Secret,
+    /// Sign-in page. Empty: the provider's.
+    #[schemars(extend("x-level" = "advanced"))]
+    pub oauth_authorize_url: String,
+    /// Token address. Empty: the provider's.
+    #[schemars(extend("x-level" = "advanced"))]
+    pub oauth_token_url: String,
+    /// Permissions asked for, separated by spaces. Empty: the provider's for mail.
+    #[schemars(extend("x-level" = "advanced"))]
+    pub oauth_scopes: String,
     #[schemars(extend("x-level" = "basic"))]
     pub imap_host: String,
     #[schemars(extend("x-level" = "advanced"))]
@@ -102,6 +136,12 @@ impl Default for Account {
             name: String::new(),
             username: String::new(),
             password: axon_kernel::Secret,
+            sign_in: SignIn::Password,
+            oauth_client_id: String::new(),
+            oauth_client_secret: axon_kernel::Secret,
+            oauth_authorize_url: String::new(),
+            oauth_token_url: String::new(),
+            oauth_scopes: String::new(),
             imap_host: String::new(),
             imap_port: 993,
             imap_security: Security::Tls,
@@ -125,6 +165,15 @@ impl Account {
     /// The secret field holding this account's password.
     pub fn secret_field(&self) -> String {
         format!("accounts.{}.password", self.id)
+    }
+
+    /// The secret field holding the tokens of a sign-in in the browser.
+    pub fn oauth_field(&self) -> String {
+        format!("accounts.{}.oauth", self.id)
+    }
+
+    pub fn client_secret_field(&self) -> String {
+        format!("accounts.{}.oauth_client_secret", self.id)
     }
 
     pub fn domain(&self) -> &str {

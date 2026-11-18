@@ -10,6 +10,7 @@
 
 pub mod agent;
 pub mod audio;
+pub mod auth;
 pub mod call;
 pub mod config;
 pub mod context;

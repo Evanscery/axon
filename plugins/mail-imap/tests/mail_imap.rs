@@ -11,7 +11,7 @@ use axon_mail_imap::MailImap;
 use mail_parser::MessageParser;
 use std::sync::Arc;
 use std::time::Duration;
-use support::{base64, ImapServer, SmtpSink};
+use support::{base64, unbase64, ImapServer, SmtpSink};
 
 const PASSWORD: &str = "s3cret";
 const WAIT: Duration = Duration::from_secs(10);
@@ -21,6 +21,8 @@ struct Setup {
     smtp: SmtpSink,
     store: Store,
     secrets: Arc<MemorySecrets>,
+    /// More lines of the account's settings.
+    account: String,
 }
 
 impl Setup {
@@ -32,6 +34,7 @@ impl Setup {
             smtp: SmtpSink::start().await,
             store: Store::memory().unwrap(),
             secrets,
+            account: String::new(),
         }
     }
 
@@ -53,8 +56,9 @@ imap_security = "none"
 smtp_host = "127.0.0.1"
 smtp_port = {}
 smtp_security = "none"
+{}
 "#,
-            self.imap.port, self.smtp.port
+            self.imap.port, self.smtp.port, self.account
         );
         vec![Layer::from_toml(LAYER_DEFAULT, &text).unwrap()]
     }
@@ -433,4 +437,128 @@ async fn a_model_run_may_draft_but_not_send() {
     let _: Sent = call(&k, mail::SEND, json!({ "draft": d.id }), "agent:wake:r3").await;
     assert_eq!(s.smtp.delivered().len(), 1);
     k.stop().await;
+}
+
+// ── Signing in in the browser ───────────────────────────────────────────────────────
+
+#[derive(Default)]
+struct Provider {
+    /// The PKCE challenge of the sign-in under way.
+    challenge: Option<String>,
+    /// Every form the token address was sent.
+    forms: Vec<std::collections::HashMap<String, String>>,
+    /// The next renewal is turned down.
+    revoked: bool,
+}
+
+/// A provider's sign-in: a consent page that agrees at once, and the token address.
+async fn provider() -> (String, Arc<std::sync::Mutex<Provider>>) {
+    use axum::extract::{Form, Query, State};
+    use axum::http::StatusCode;
+    use axum::response::IntoResponse;
+    use axum::routing::{get, post};
+    use axum::Json;
+    use std::collections::HashMap;
+    type Shared = Arc<std::sync::Mutex<Provider>>;
+    let shared: Shared = Default::default();
+    let app = axum::Router::new()
+        .route(
+            "/authorize",
+            get(|State(p): State<Shared>, Query(q): Query<HashMap<String, String>>| async move {
+                assert_eq!(q["client_id"], "my-app");
+                assert_eq!(q["code_challenge_method"], "S256");
+                assert_eq!(q["login_hint"], "me@example.test");
+                assert_eq!(q["scope"], "mail offline");
+                p.lock().unwrap().challenge = Some(q["code_challenge"].clone());
+                (StatusCode::FOUND, [("location", format!("{}?code=c-1&state={}", q["redirect_uri"], q["state"]))])
+            }),
+        )
+        .route(
+            "/token",
+            post(|State(p): State<Shared>, Form(f): Form<HashMap<String, String>>| async move {
+                let mut p = p.lock().unwrap();
+                p.forms.push(f.clone());
+                match f["grant_type"].as_str() {
+                    "authorization_code" => {
+                        use sha2::Digest;
+                        let digest = sha2::Sha256::digest(f["code_verifier"].as_bytes());
+                        let mine = base64(&digest).replace('+', "-").replace('/', "_").trim_end_matches('=').to_string();
+                        assert_eq!(Some(mine), p.challenge, "the verifier matches the challenge");
+                        assert_eq!(f["code"], "c-1");
+                        Json(json!({ "access_token": "tok-1", "token_type": "Bearer", "expires_in": 3600, "refresh_token": "r-1" }))
+                            .into_response()
+                    }
+                    _ if p.revoked => (
+                        StatusCode::BAD_REQUEST,
+                        Json(json!({ "error": "invalid_grant", "error_description": "The grant was revoked." })),
+                    )
+                        .into_response(),
+                    _ => Json(json!({ "access_token": "tok-2", "token_type": "Bearer", "expires_in": 3600 })).into_response(),
+                }
+            }),
+        )
+        .with_state(shared.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    (base, shared)
+}
+
+/// The kept tokens run out, as an hour later.
+fn expire(s: &Setup) {
+    let mut kept: Value = serde_json::from_str(&s.secrets.get("mail/accounts.home.oauth").unwrap().unwrap()).unwrap();
+    kept["expires_at"] = json!(0);
+    s.secrets.set("mail/accounts.home.oauth", &kept.to_string()).unwrap();
+}
+
+#[tokio::test]
+async fn an_account_signed_in_in_the_browser_logs_in_with_its_token_and_renews_it() {
+    let (base, p) = provider().await;
+    let mut s = Setup::new().await;
+    s.imap.set_password("tok-1");
+    s.account = format!(
+        "sign_in = \"other\"\noauth_client_id = \"my-app\"\noauth_authorize_url = \"{base}/authorize\"\noauth_token_url = \"{base}/token\"\noauth_scopes = \"mail offline\"\n"
+    );
+    let (k, _received, mut states) = s.kernel("").await;
+    let waiting = wait_state(&mut states, "sign_in").await;
+    assert_eq!(waiting.error, None, "not signed in yet is no error");
+    // Nothing is tried with the password the account does not use.
+    assert_eq!(s.imap.connections(), 0);
+
+    let page: axon_contracts::auth::SignInPage = call(&k, mail::SIGN_IN, json!({ "account": "home" }), "ui").await;
+    // The user's browser: the provider agrees and sends it back to the app.
+    let back = reqwest::get(&page.url).await.unwrap().text().await.unwrap();
+    assert!(back.contains("Signed in"), "{back}");
+    wait_state(&mut states, "online").await;
+    let kept: Value = serde_json::from_str(&s.secrets.get("mail/accounts.home.oauth").unwrap().unwrap()).unwrap();
+    assert_eq!((kept["access"].as_str(), kept["refresh"].as_str()), (Some("tok-1"), Some("r-1")));
+
+    // An hour later the token is renewed before mail goes out, and SMTP gets the new one.
+    expire(&s);
+    let d: Draft = call(&k, mail::DRAFT, json!({ "to": ["bob@x.test"], "subject": "Hi", "body": "Hello." }), "ui").await;
+    let _: Sent = call(&k, mail::SEND, json!({ "draft": d.id }), "ui").await;
+    assert_eq!(
+        s.smtp.delivered()[0].auth.as_deref(),
+        Some("XOAUTH2 user=me@example.test\x01auth=Bearer tok-2\x01\x01")
+    );
+    {
+        let p = p.lock().unwrap();
+        let renewal = p.forms.last().unwrap();
+        assert_eq!((renewal["grant_type"].as_str(), renewal["refresh_token"].as_str()), ("refresh_token", "r-1"));
+    }
+    // The renewal handed out no new refresh token: the old one is kept.
+    let kept: Value = serde_json::from_str(&s.secrets.get("mail/accounts.home.oauth").unwrap().unwrap()).unwrap();
+    assert_eq!((kept["access"].as_str(), kept["refresh"].as_str()), (Some("tok-2"), Some("r-1")));
+
+    // The provider withdraws the sign-in: the user is told to sign in again.
+    p.lock().unwrap().revoked = true;
+    expire(&s);
+    let err = k.invoke(mail::SEARCH, json!({ "text": "x" }), "ui").await.unwrap_err();
+    assert!(err.to_string().contains("The grant was revoked."), "{err}");
+    k.stop().await;
+}
+
+#[test]
+fn base64_round_trips() {
+    assert_eq!(unbase64(&base64(b"user=a\x01auth=Bearer t\x01\x01")), b"user=a\x01auth=Bearer t\x01\x01");
 }

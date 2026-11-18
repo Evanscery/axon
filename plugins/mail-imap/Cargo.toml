@@ -22,6 +22,13 @@ mail-parser = { version = "1.0", features = ["full_encoding"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc_rs", "logging", "tls12"] }
 webpki-roots = "1"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
+# Signing in in the browser (OAuth with PKCE): the same oauth2 and reqwest the MCP client
+# already brings, with our own HTTP adapter.
+oauth2 = { version = "5", default-features = false }
+http = "1"
+reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
 
 [dev-dependencies]
 axon-testkit.workspace = true
+axum = { version = "0.8", default-features = false, features = ["tokio", "http1", "json", "query", "form"] }
+sha2 = "0.10"

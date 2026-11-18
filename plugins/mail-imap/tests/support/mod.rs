@@ -90,6 +90,11 @@ impl ImapServer {
         uid
     }
 
+    /// What LOGIN takes as the password, and AUTHENTICATE XOAUTH2 as the token.
+    pub fn set_password(&self, password: &str) {
+        self.state.lock().unwrap().password = password.into();
+    }
+
     pub fn folder(&self, name: &str) -> Folder {
         self.state.lock().unwrap().folders[name].clone()
     }
@@ -136,6 +141,23 @@ impl ImapServer {
                         format!("{tag} OK logged in\r\n")
                     } else {
                         format!("{tag} NO [AUTHENTICATIONFAILED] invalid credentials\r\n")
+                    };
+                    w.write_all(reply.as_bytes()).await?;
+                    continue;
+                }
+                "AUTHENTICATE" => {
+                    // XOAUTH2: "user=…^Aauth=Bearer …^A^A", base64, on the next line.
+                    w.write_all(b"+ \r\n").await?;
+                    let mut line = String::new();
+                    r.read_line(&mut line).await?;
+                    let said = String::from_utf8_lossy(&unbase64(line.trim())).into_owned();
+                    let token = self.state.lock().unwrap().password.clone();
+                    let ok = text(&args[0]).eq_ignore_ascii_case("XOAUTH2")
+                        && said == format!("user=me@example.test\x01auth=Bearer {token}\x01\x01");
+                    let reply = if ok {
+                        format!("{tag} OK authenticated\r\n")
+                    } else {
+                        format!("{tag} NO [AUTHENTICATIONFAILED] invalid token\r\n")
                     };
                     w.write_all(reply.as_bytes()).await?;
                     continue;
@@ -431,7 +453,7 @@ pub struct Delivered {
     pub from: String,
     pub rcpt: Vec<String>,
     pub data: String,
-    /// What followed `AUTH PLAIN`.
+    /// What followed `AUTH PLAIN`, or `XOAUTH2 ` and the decoded `AUTH XOAUTH2` argument.
     pub auth: Option<String>,
 }
 
@@ -479,7 +501,10 @@ async fn smtp_session(sock: TcpStream, mail: Arc<Mutex<Vec<Delivered>>>) -> std:
         let line = line.trim_end().to_string();
         let upper = line.to_uppercase();
         let reply: &[u8] = if upper.starts_with("EHLO") || upper.starts_with("HELO") {
-            b"250-sink\r\n250-AUTH PLAIN LOGIN\r\n250 8BITMIME\r\n"
+            b"250-sink\r\n250-AUTH PLAIN LOGIN XOAUTH2\r\n250 8BITMIME\r\n"
+        } else if upper.starts_with("AUTH XOAUTH2 ") {
+            auth = Some(format!("XOAUTH2 {}", String::from_utf8_lossy(&unbase64(line[13..].trim()))));
+            b"235 2.7.0 accepted\r\n"
         } else if upper.starts_with("AUTH PLAIN") {
             let arg = line[10..].trim().to_string();
             if arg.is_empty() {
@@ -523,6 +548,22 @@ async fn smtp_session(sock: TcpStream, mail: Arc<Mutex<Vec<Delivered>>>) -> std:
         };
         w.write_all(reply).await?;
     }
+}
+
+/// Standard base64 decoded; padding and anything else outside the alphabet is skipped.
+pub fn unbase64(input: &str) -> Vec<u8> {
+    const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let (mut out, mut acc, mut bits) = (Vec::new(), 0u32, 0);
+    for c in input.bytes() {
+        let Some(v) = A.iter().position(|a| *a == c) else { continue };
+        acc = (acc << 6) | v as u32;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((acc >> bits) as u8);
+        }
+    }
+    out
 }
 
 /// Standard base64, for checking `AUTH PLAIN`.

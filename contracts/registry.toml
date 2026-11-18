@@ -478,6 +478,12 @@ status = "implemented"
 note = "-> Vec<AccountState>"
 
 [[capability]]
+id = "mail.sign_in"
+owner = "mail-imap"
+status = "implemented"
+note = "SignIn{account} -> SignInPage{url}: OAuth sign-in (PKCE, loopback redirect via kernel loopback) for accounts whose sign_in is microsoft / google / other; tokens in the secret store (accounts.<id>.oauth), renewed before they end, given to IMAP and SMTP as XOAUTH2"
+
+[[capability]]
 id = "mail.search"
 owner = "mail-imap"
 status = "implemented"
