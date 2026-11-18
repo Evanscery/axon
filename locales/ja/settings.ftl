@@ -284,6 +284,10 @@ cfg-call-pipecat-voice-note = 話す声：Fish Audio の声の id。空：Fish A
 cfg-call-pipecat-voice_model = 音声モデル
 cfg-call-pipecat-voice_model-note = Fish Audio のモデル。
 
+## audio-device
+cfg-audio-device-input = マイク
+cfg-audio-device-output = スピーカー
+
 ## mcp-client
 cfg-mcp-client-call_seconds = ツールの制限時間（秒）
 cfg-mcp-client-call_seconds-note = ツールの呼び出しをこの秒数であきらめます。
@@ -312,4 +316,5 @@ part-mail-imap = メール
 part-reflect = 振り返り
 part-sip = 電話回線
 part-call-pipecat = 通話の音声
+part-audio-device = 音声デバイス
 part-mcp-client = 接続したツール

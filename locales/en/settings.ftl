@@ -165,6 +165,10 @@ cfg-call-pipecat-uv = uv program
 cfg-call-pipecat-voice = Voice
 cfg-call-pipecat-voice_model = Voice model
 
+## audio-device
+cfg-audio-device-input = Microphone
+cfg-audio-device-output = Speaker
+
 ## mcp-client
 cfg-mcp-client-call_seconds = Tool time limit (seconds)
 cfg-mcp-client-check_seconds = Check every (seconds)
@@ -188,4 +192,5 @@ part-mail-imap = Mail
 part-reflect = Reflection
 part-sip = Phone line
 part-call-pipecat = Call voice
+part-audio-device = Sound devices
 part-mcp-client = Connected tools

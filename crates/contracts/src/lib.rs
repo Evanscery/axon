@@ -9,6 +9,7 @@
 //! capability is offered to it as a tool, so they are written for that reader.
 
 pub mod agent;
+pub mod audio;
 pub mod call;
 pub mod config;
 pub mod context;

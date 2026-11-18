@@ -51,6 +51,12 @@ impl Line {
         end
     }
 
+    /// The user took the call over.
+    fn take(&self, call: &Call) {
+        let taken = Call { taken: true, listening: true, ..call.clone() };
+        self.ctx().emit(call::TOPIC_STATE, serde_json::to_value(taken).unwrap()).unwrap();
+    }
+
     fn voice(&self) -> Option<call::Voice> {
         self.voices.lock().unwrap().last().cloned()
     }
@@ -77,7 +83,7 @@ impl Plugin for Line {
             name: "sip".into(),
             version: "0".into(),
             provides: [call::VOICE, call::NOTE, call::HANGUP, call::LINES].map(String::from).to_vec(),
-            emits: [call::TOPIC_STARTED, call::TOPIC_LINE].map(String::from).to_vec(),
+            emits: [call::TOPIC_STARTED, call::TOPIC_LINE, call::TOPIC_STATE].map(String::from).to_vec(),
             streams: vec![call::STREAM_AUDIO.into()],
             ..Default::default()
         }
@@ -435,11 +441,19 @@ async fn a_call_we_answered_is_ours_to_open_and_the_settings_shape_what_the_mode
     // A call in a language the prompt is not written in is still told which to speak.
     let mut third = a_call("c3", Direction::Out, "fr");
     third.goal = "Demander les horaires.".into();
-    let _other = w.line.connect(&third);
+    let mut other = w.line.connect(&third);
     assert_eq!(program.next().await, json!({ "type": "stop" }), "the earlier call is over for the program");
     let start = program.next().await;
     assert!(start["system"].as_str().unwrap().contains("the language with the code \"fr\""), "{start}");
     assert_eq!(start["stt"]["languages"], json!(["fr", "zh-CN", "en"]));
+
+    // The user takes the call over: the voice lets go of it and does not hang up.
+    w.line.take(&a_call("c2", Direction::In, "zh-CN"));
+    w.line.take(&third);
+    assert_eq!(program.next().await, json!({ "type": "stop" }));
+    let let_go = tokio::time::timeout(Duration::from_secs(5), async { while other.rx.recv().await.is_some() {} }).await;
+    assert!(let_go.is_ok(), "the voice let go of the call's sound");
+    assert!(w.line.hangups.lock().unwrap().is_empty());
     w.k.stop().await;
 }
 

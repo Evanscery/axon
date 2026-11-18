@@ -291,12 +291,69 @@ impl Plugin for Voice {
     }
 }
 
+// ── The stand-in device of the user listening in ────────────────────────────────────
+
+/// The sample the user's microphone sends once the call is taken.
+const USER_SAMPLE: i16 = -12000;
+
+#[derive(Default)]
+struct Heard {
+    /// First sample of every frame the user heard.
+    frames: Vec<i16>,
+    /// Times it took the call's sound.
+    took: usize,
+}
+
+/// Takes `call.monitor` whenever a call is shown as listened to, keeps what it hears,
+/// and once the call is taken speaks into it.
+#[derive(Clone, Default)]
+struct Listener {
+    heard: Arc<Mutex<Heard>>,
+}
+
+#[async_trait]
+impl Plugin for Listener {
+    fn manifest(&self) -> Manifest {
+        Manifest { name: "audio-device".into(), version: "0".into(), ..Default::default() }
+    }
+
+    async fn start(&self, ctx: Ctx) -> axon_kernel::Result<()> {
+        let mut states = ctx.subscribe(call::TOPIC_STATE);
+        let me = self.clone();
+        tokio::spawn(async move {
+            let taken = Arc::new(std::sync::atomic::AtomicBool::new(false));
+            while let Some(event) = states.recv().await {
+                let call: Call = serde_json::from_value(event.payload.clone()).unwrap();
+                taken.store(call.taken, std::sync::atomic::Ordering::SeqCst);
+                if !call.listening {
+                    continue;
+                }
+                let Some(mut end) = ctx.take_stream(call::STREAM_MONITOR, &call.id) else { continue };
+                me.heard.lock().unwrap().took += 1;
+                let (me, taken) = (me.clone(), taken.clone());
+                tokio::spawn(async move {
+                    let frame: Vec<u8> = (0..160).flat_map(|_| USER_SAMPLE.to_le_bytes()).collect();
+                    while let Some(f) = end.rx.recv().await {
+                        assert_eq!(f.len(), call::FRAME_BYTES);
+                        me.heard.lock().unwrap().frames.push(i16::from_le_bytes([f[0], f[1]]));
+                        if taken.load(std::sync::atomic::Ordering::SeqCst) {
+                            let _ = end.tx.try_send(frame.clone());
+                        }
+                    }
+                });
+            }
+        });
+        Ok(())
+    }
+}
+
 // ── The world ───────────────────────────────────────────────────────────────────────
 
 struct World {
     k: Kernel,
     phone: Phone,
     ears: Arc<Mutex<Ears>>,
+    listener: Listener,
     states: Subscription,
     ended: Subscription,
 }
@@ -309,10 +366,13 @@ async fn world(picks: Picks, sip_config: &str, leaves_after: Option<usize>, loca
     let phone = Phone::start(picks).await;
     let ears = Arc::new(Mutex::new(Ears::default()));
     let voice = Voice { ears: ears.clone(), leaves_after };
+    let listener = Listener::default();
+    let l = listener.clone();
     let k = Kernel::builder()
         .i18n(Arc::new(axon_kernel::I18n::new(locale)))
         .plugin(Sip::default)
         .plugin(move || voice.clone())
+        .plugin(move || l.clone())
         .build()
         .unwrap();
     let mut lines = k.subscribe(call::TOPIC_LINE);
@@ -332,6 +392,10 @@ settle_ms = 100
 [[entry]]
 id = "voice"
 name = "call-pipecat"
+
+[[entry]]
+id = "speaker"
+name = "audio-device"
 "#,
         phone.addr
     );
@@ -348,7 +412,7 @@ name = "call-pipecat"
             break;
         }
     }
-    World { k, phone, ears, states, ended }
+    World { k, phone, ears, listener, states, ended }
 }
 
 impl World {
@@ -543,5 +607,61 @@ async fn with_answering_off_a_call_rings_out_as_missed() {
     assert_eq!(w.handed_over().await.title, "Call from Alice (alice): missed");
     let lines: Vec<LineState> = w.ask(call::LINES, json!({}), "ui").await.unwrap();
     assert_eq!(lines[0].state, "online");
+    w.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_user_listens_in_and_takes_the_call_over_and_the_voice_leaving_then_does_not_end_it() {
+    // The voice lets go after about two seconds of the phone's sound.
+    let mut w = world(Picks::Up, "", Some(100), "en").await;
+    w.ready_voice().await;
+    let call = w.place("0312345678", "ui").await.unwrap();
+    w.until(State::Talking).await;
+    let id = json!({ "call": call.id });
+
+    // Listening: both sides, mixed.
+    let listening: Call = w.ask(call::LISTEN, json!({ "call": call.id, "on": true }), "ui").await.unwrap();
+    assert!(listening.listening && !listening.taken);
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    let both = linear(PHONE_BYTE).saturating_add(VOICE_SAMPLE);
+    let heard = w.listener.heard.lock().unwrap().frames.clone();
+    assert!(heard.len() > 10, "the user got {} frames", heard.len());
+    assert!(heard.iter().filter(|s| **s == both).count() > heard.len() / 2, "the user hears both sides: {heard:?}");
+    assert!(!w.phone.seen(|s| s.heard.contains(&ulaw(USER_SAMPLE))), "nothing of the user reaches the phone yet");
+
+    // Stopping and starting again: the sound is open again.
+    let stopped: Call = w.ask(call::LISTEN, json!({ "call": call.id, "on": false }), "ui").await.unwrap();
+    assert!(!stopped.listening);
+    w.ask::<Call>(call::LISTEN, id.clone(), "ui").await.unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(w.listener.heard.lock().unwrap().took, 2);
+
+    // Taken over: the phone hears the user; the user hears only the phone.
+    let taken: Call = w.ask(call::TAKE, id.clone(), "ui").await.unwrap();
+    assert!(taken.taken && taken.listening);
+    let from = w.listener.heard.lock().unwrap().frames.len();
+    let phone_from = w.phone.seen(|s| s.heard.len());
+    // Past the moment the voice lets go.
+    tokio::time::sleep(Duration::from_millis(2500)).await;
+    let record: Record = w.ask(call::READ, id.clone(), "ui").await.unwrap();
+    assert_eq!(record.call.state, State::Talking, "the voice leaving does not end a taken call");
+    let at_phone = w.phone.seen(|s| s.heard[phone_from..].to_vec());
+    let user = at_phone.iter().filter(|b| **b == ulaw(USER_SAMPLE)).count();
+    assert!(user > at_phone.len() / 2, "the phone hears the user: {user} of {}", at_phone.len());
+    assert!(!at_phone[at_phone.len() / 2..].contains(&ulaw(VOICE_SAMPLE)), "and no longer the voice");
+    let heard = w.listener.heard.lock().unwrap().frames[from + 10..].to_vec();
+    assert!(heard.iter().filter(|s| **s == linear(PHONE_BYTE)).count() > heard.len() / 2, "{heard:?}");
+
+    // The user stops listening to a call they took: nobody is left on our side.
+    w.ask::<Call>(call::LISTEN, json!({ "call": call.id, "on": false }), "ui").await.unwrap();
+    let ended = w.until(State::Ended).await;
+    assert_eq!(ended.outcome, Some(Outcome::Completed));
+    assert!(ended.taken && !ended.listening);
+    let item = w.handed_over().await;
+    assert!(item.text.contains("The user took over the call."), "{}", item.text);
+
+    // Only a call under way can be heard.
+    let e = w.ask::<Call>(call::TAKE, id, "ui").await.unwrap_err().to_string();
+    assert!(e.contains("not under way"), "{e}");
     w.stop().await;
 }

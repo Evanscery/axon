@@ -7,6 +7,10 @@
 //!   talking: it hears, asks the model of the role `call`, and speaks. It reports what was
 //!   said with `call.note` and says whether it can take calls with `call.voice`.
 //!
+//! The user can listen in on a connected call and take it over: the line then opens a
+//! second stream, [`STREAM_MONITOR`], which a device plugin (`audio-device` on desktops,
+//! `call-android`) plays and, once the call is taken, feeds with the microphone.
+//!
 //! A call the model asks for waits for the user's confirmation, the way a mail draft
 //! does: `call.place` records it, `call.dial` makes it.
 
@@ -22,6 +26,13 @@ pub const STREAM_AUDIO: &str = "call.audio";
 pub const SAMPLE_RATE: u32 = 8000;
 pub const FRAME_MS: u32 = 20;
 pub const FRAME_BYTES: usize = 320;
+
+/// The user listening in, stream id = call id; frames as [`STREAM_AUDIO`]. The line's end
+/// sends both sides of the call mixed, one frame every [`FRAME_MS`]; the listener's end
+/// sends the microphone, which reaches the other party only once the call is taken. The
+/// listener takes the far end when `call.state` shows the call `listening`, and lets go
+/// of it to stop.
+pub const STREAM_MONITOR: &str = "call.monitor";
 
 /// Payload `LineState`: the account registered, lost its registration or was refused.
 pub const TOPIC_LINE: &str = "call.line";
@@ -50,6 +61,12 @@ pub const HANGUP: &str = "call.hangup";
 pub const LIST: &str = "call.list";
 /// `Ref` → `Record`; model tool.
 pub const READ: &str = "call.read";
+/// `Listen` → `Call`. The user starts or stops hearing a connected call on this device.
+pub const LISTEN: &str = "call.listen";
+/// `Ref` → `Call`. The user takes over a connected call: from now on the other party hears
+/// the user's microphone, and the voice lets go of the call. Starts listening if needed.
+/// The call's time limit no longer applies; it ends when either side hangs up.
+pub const TAKE: &str = "call.take";
 /// `Line` → `{}`. From the voice: one thing that was said.
 pub const NOTE: &str = "call.note";
 /// `Voice` → `{}`. From the voice: whether it can take calls now.
@@ -130,6 +147,29 @@ pub struct Call {
     pub outcome: Option<Outcome>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// The user hears the call on this device (stream [`STREAM_MONITOR`] is open).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub listening: bool,
+    /// The user took the call over: the voice is out of it.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub taken: bool,
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Listen {
+    /// The call's id.
+    pub call: String,
+    /// Start (`true`) or stop listening.
+    #[serde(default = "yes")]
+    pub on: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]

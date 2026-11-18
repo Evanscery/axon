@@ -108,6 +108,12 @@ name = "sip"
 id = "voice"
 name = "call-pipecat"
 
+# The speaker and microphone of a desktop, for calls the user listens in on or takes
+# over. Does nothing until then.
+[[entry]]
+id = "audio"
+name = "audio-device"
+
 # Tools of MCP servers: none until the user adds a server in the settings.
 [[entry]]
 id = "mcp"
