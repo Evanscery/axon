@@ -394,6 +394,8 @@ dependencies = [
 name = "axon-app"
 version = "0.1.0"
 dependencies = [
+ "axon-audio-device",
+ "axon-contracts",
  "axon-host",
  "axon-kernel",
  "jni 0.22.4",

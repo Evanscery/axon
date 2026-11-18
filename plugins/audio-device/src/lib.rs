@@ -5,8 +5,8 @@
 //! and sends the user's voice into the stream. Letting go of the stream stops listening:
 //! a device that fails does that, and the line sees it.
 //!
-//! The sound system is behind [`Sound`]: cpal on desktops, nothing elsewhere (Android's
-//! speaker and microphone are call-android's), a stand-in in tests.
+//! The sound system is behind [`Sound`]: cpal on desktops, the phone's own on Android
+//! (given by the app shell, see [`sound::provide`]), a stand-in in tests.
 
 #[cfg(any(windows, target_os = "macos"))]
 mod device;
@@ -19,7 +19,7 @@ use axon_kernel::capability::FnCapability;
 use axon_kernel::{async_trait, Ctx, End, Manifest, Plugin, Result, Value};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use sound::{In, Out, Sound};
+use sound::{Failure, In, Out, Sound};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use tokio::sync::watch;
@@ -45,9 +45,12 @@ struct Inner {
 }
 
 impl Inner {
-    fn failed(&self, key: &str, error: String) {
-        tracing::warn!("{key}: {error}");
-        let text = self.ctx.i18n.t(key, &[("error", error.into())]);
+    fn failed(&self, key: &str, failure: Failure) {
+        let text = match failure {
+            Failure::Permission => self.ctx.i18n.t("audio-permission", &[]),
+            Failure::Other(error) => self.ctx.i18n.t(key, &[("error", error.into())]),
+        };
+        tracing::warn!("{key}: {text}");
         *self.error.lock().unwrap() = Some(text);
     }
 
@@ -69,17 +72,17 @@ impl Inner {
 
     async fn open<T: Send + 'static>(
         self: &Arc<Self>,
-        f: impl FnOnce(&dyn Sound, &AudioConfig) -> std::result::Result<T, String> + Send + 'static,
-    ) -> std::result::Result<T, String> {
+        f: impl FnOnce(&dyn Sound, &AudioConfig) -> std::result::Result<T, Failure> + Send + 'static,
+    ) -> std::result::Result<T, Failure> {
         let me = self.clone();
         tokio::task::spawn_blocking(move || f(me.sound.as_ref(), &me.cfg))
             .await
-            .map_err(|e| e.to_string())?
+            .map_err(|e| Failure::Other(e.to_string()))?
     }
 
     /// Plays one call, and sends the microphone once it is taken.
-    async fn session(self: Arc<Self>, mut end: End, mut taken: watch::Receiver<bool>) {
-        let out = match self.open(|s, c| s.output(&c.output)).await {
+    async fn session(self: Arc<Self>, call: Call, mut end: End, mut taken: watch::Receiver<bool>) {
+        let out = match self.open(move |s, c| s.output(&c.output, &call)).await {
             Ok(out) => out,
             // Letting go of the stream tells the line nobody is listening.
             Err(e) => return self.failed("audio-no-speaker", e),
@@ -102,6 +105,13 @@ impl Inner {
                     Some(frame) => speaker.play(&frame),
                     None => break,
                 },
+                // Letting go of the stream tells the line nobody is listening any more.
+                why = &mut speaker.out.ended => {
+                    if let Ok(why) = why {
+                        self.failed("audio-no-speaker", Failure::Other(why));
+                    }
+                    break;
+                },
                 changed = taken.changed() => match changed {
                     Ok(()) => want_mic = *taken.borrow_and_update(),
                     // The plugin is stopping.
@@ -116,7 +126,7 @@ impl Inner {
                     }
                     None => {
                         mic = None;
-                        self.failed("audio-no-microphone", "it stopped".into());
+                        self.failed("audio-no-microphone", Failure::Other("it stopped".into()));
                     }
                 },
             }
@@ -212,7 +222,7 @@ async fn follow(inner: Arc<Inner>) {
         if let Some(end) = fresh {
             let (taken, taken_rx) = watch::channel(call.taken);
             sessions.insert(call.id.clone(), taken);
-            tokio::spawn(inner.clone().session(end, taken_rx));
+            tokio::spawn(inner.clone().session(call.clone(), end, taken_rx));
         } else if let Some(taken) = sessions.get(&call.id) {
             taken.send_replace(call.taken);
         }

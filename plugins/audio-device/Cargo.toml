@@ -16,7 +16,7 @@ tracing.workspace = true
 # Its resampler: telephone sound (8 kHz) to and from what the device runs at.
 audio-codec = { version = "0.4", default-features = false, features = ["std"] }
 
-# Sound devices where this plugin plays calls itself. Android's are call-android's (echo
+# Desktop sound devices. Android's come from the app shell (voice-call mode with echo
 # cancelling, call routing); on Linux there is no build of the app.
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 cpal = "0.18"

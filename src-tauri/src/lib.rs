@@ -14,6 +14,8 @@
 
 #[cfg(target_os = "android")]
 mod android;
+#[cfg(target_os = "android")]
+mod phone_sound;
 mod log;
 
 use axon_host::{Host, Options};

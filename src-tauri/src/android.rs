@@ -13,6 +13,7 @@
 //!                   Axon.wakeAt(ms)          the alarm for the next task (-1: none)
 //!                   Axon.release()           the work the alarm woke us for is done
 //!                   Axon.exactAlarms() / Axon.askExactAlarms()
+//!                   Axon.speakerOn(…) and the rest of a call's sound: see phone_sound
 //!
 //! When the phone sleeps, the CPU stops and no timer of ours runs: the scheduler says
 //! when its next task is due (`schedule.next`), Android's alarm wakes the phone then,
@@ -43,6 +44,7 @@ pub extern "system" fn Java_io_github_evanscery_axon_Axon_open<'caller>(
         rustls_platform_verifier::android::init_with_env(env, context)?;
         let axon = env.new_global_ref(this)?;
         let _ = BRIDGE.set((env.get_java_vm()?, axon));
+        axon_audio_device::sound::provide(std::sync::Arc::new(super::phone_sound::PhoneSound));
 
         match tauri::async_runtime::block_on(super::open(dir.into(), super::language(&locale))) {
             Ok(host) => {
@@ -68,7 +70,7 @@ pub extern "system" fn Java_io_github_evanscery_axon_Axon_open<'caller>(
 }
 
 /// Calls the `Axon` object from whatever thread we are on.
-fn with_axon<T>(call: impl FnOnce(&mut jni::Env, &Global<JObject<'static>>) -> Result<T>) -> Option<T> {
+pub(crate) fn with_axon<T>(call: impl FnOnce(&mut jni::Env, &Global<JObject<'static>>) -> Result<T>) -> Option<T> {
     let (vm, axon) = BRIDGE.get()?;
     match vm.attach_current_thread(|env| call(env, axon)) {
         Ok(value) => Some(value),

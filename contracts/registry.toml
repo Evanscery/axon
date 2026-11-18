@@ -109,14 +109,9 @@ status = "implemented"
 note = "voice of calls: takes call.audio, reports through call.voice / call.note / call.hangup. Engine `program` (desktops): a speech program beside the app (sidecars/call-pipecat: Pipecat, Soniox -> models.chat role call -> Fish, from hotaru-call). Engine `native` (Android, default there): the same services and turn-taking in Rust (src/native: tokio-tungstenite, earshot VAD), speaking the program's wire over a pipe"
 
 [[plugin]]
-name = "call-android"
-status = "reserved"
-note = "Android voice is call-pipecat's `native` engine. Kept for what is Android's own: core-telecom self-managed calls (system call screen, Bluetooth audio routing) and the phone's speaker and microphone (echo cancelling) for call.monitor, when the user listens in"
-
-[[plugin]]
 name = "audio-device"
 status = "implemented"
-note = "the user's speaker and microphone on desktops (cpal): plays call.monitor when the user listens in on a call, and sends the microphone once they take it over"
+note = "the user's speaker and microphone: plays call.monitor when the user listens in on a call, and sends the microphone once they take it over. Desktops through cpal; on Android the shell gives it the phone's (src-tauri phone_sound.rs -> Kotlin CallAudio: voice-call mode with echo cancelling, and the call shown to Android as the app's own through core-telecom: routing, Bluetooth, call screen). Takes the place once kept as call-android"
 
 [[plugin]]
 name = "call-hfp"

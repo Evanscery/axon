@@ -34,3 +34,6 @@ tauri-plugin-autostart = "2"
 # process, and it is initialized here with the app's context.
 jni = "0.22"
 rustls-platform-verifier = "0.7"
+# The phone's speaker and microphone, given to the audio-device plugin.
+axon-audio-device = { path = "../plugins/audio-device" }
+axon-contracts.workspace = true
