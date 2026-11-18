@@ -4,7 +4,8 @@ use crate::config::{Account, Security};
 use axon_kernel::{Error, Result};
 use lettre::message::header::ContentType;
 use lettre::message::Mailbox;
-use lettre::transport::smtp::authentication::Credentials;
+use crate::imap::Login;
+use lettre::transport::smtp::authentication::{Credentials, Mechanism};
 use lettre::transport::smtp::client::{CertificateStore, Tls, TlsParameters};
 use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
 use std::time::Duration;
@@ -63,7 +64,7 @@ pub fn build(acc: &Account, m: &Outgoing<'_>, capability: &str) -> Result<Messag
         })
 }
 
-pub async fn send(acc: &Account, password: Option<&str>, message: Message) -> Result<()> {
+pub async fn send(acc: &Account, login: Option<&Login>, message: Message) -> Result<()> {
     let host = acc.smtp_host.trim();
     let tls = |host: &str| {
         TlsParameters::builder(host.to_string())
@@ -80,8 +81,16 @@ pub async fn send(acc: &Account, password: Option<&str>, message: Message) -> Re
         .port(acc.smtp_port)
         .tls(tls)
         .timeout(Some(Duration::from_secs(60)));
-    if let Some(pw) = password {
-        builder = builder.credentials(Credentials::new(acc.login().to_string(), pw.to_string()));
+    match login {
+        Some(Login::Password(pw)) => {
+            builder = builder.credentials(Credentials::new(acc.login().to_string(), pw.to_string()));
+        }
+        Some(Login::Token(token)) => {
+            builder = builder
+                .credentials(Credentials::new(acc.login().to_string(), token.to_string()))
+                .authentication(vec![Mechanism::Xoauth2]);
+        }
+        None => {}
     }
     builder
         .build()

@@ -9,15 +9,19 @@
 //!
 //! The highest UID handed over is kept per (account, folder, UIDVALIDITY), so a restart
 //! never hands over a message twice.
+//!
+//! An account logs in with a password, or with a token from signing in in the browser
+//! (`mail.sign_in`, see oauth.rs).
 
 mod config;
 mod db;
 mod imap;
+mod oauth;
 mod parse;
 mod slim;
 mod smtp;
 
-pub use config::{Account, MailConfig, Security};
+pub use config::{Account, MailConfig, Security, SignIn};
 pub use slim::slim;
 
 use axon_contracts::mail::{
@@ -27,7 +31,8 @@ use axon_contracts::Item;
 use axon_kernel::capability::FnCapability;
 use axon_kernel::envelope::{new_id, now_ms};
 use axon_kernel::{async_trait, json, Ctx, Egress, Error, Manifest, Plugin, Result, Value};
-use imap::{Arg, Failure, Imap};
+use imap::{Arg, Failure, Imap, Login};
+use tokio::sync::Notify;
 use parse::Parsed;
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -53,6 +58,7 @@ const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 #[derive(Default)]
 pub struct MailImap {
     tasks: Mutex<Vec<JoinHandle<()>>>,
+    inner: Mutex<Option<Arc<Inner>>>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -72,6 +78,7 @@ impl Plugin for MailImap {
                 mail::DRAFTS,
                 mail::SEND,
                 mail::DISCARD,
+                mail::SIGN_IN,
             ]
             .map(String::from)
             .to_vec(),
@@ -101,10 +108,21 @@ impl Plugin for MailImap {
             )));
         }
         db::migrate(&ctx.store)?;
+        ctx.i18n.load(
+            "mail",
+            &[
+                ("en", include_str!("../../../locales/en/mail.ftl")),
+                ("zh-CN", include_str!("../../../locales/zh-CN/mail.ftl")),
+                ("ja", include_str!("../../../locales/ja/mail.ftl")),
+            ],
+        )?;
+        let kicks = cfg.accounts.iter().map(|a| (a.id.clone(), Arc::new(Notify::new()))).collect();
         let inner = Arc::new(Inner {
             ctx: ctx.clone(),
             cfg,
             states: Mutex::new(BTreeMap::new()),
+            kicks,
+            signing: Mutex::new(BTreeMap::new()),
         });
 
         let i = inner.clone();
@@ -181,6 +199,16 @@ impl Plugin for MailImap {
             },
         ))?;
 
+        let i = inner.clone();
+        ctx.provide(FnCapability::new(
+            mail::SIGN_IN,
+            "Start signing in to a mail account in the browser. Returns the page to open.",
+            move |args: mail::SignIn, _cx| {
+                let i = i.clone();
+                async move { i.sign_in(args).await }
+            },
+        ))?;
+
         let tasks = inner
             .cfg
             .accounts
@@ -191,12 +219,18 @@ impl Plugin for MailImap {
             })
             .collect();
         *self.tasks.lock().unwrap() = tasks;
+        *self.inner.lock().unwrap() = Some(inner);
         Ok(())
     }
 
     async fn stop(&self) -> Result<()> {
         for t in self.tasks.lock().unwrap().drain(..) {
             t.abort();
+        }
+        if let Some(inner) = self.inner.lock().unwrap().take() {
+            for (_, t) in std::mem::take(&mut *inner.signing.lock().unwrap()) {
+                t.abort();
+            }
         }
         Ok(())
     }
@@ -206,6 +240,10 @@ struct Inner {
     ctx: Ctx,
     cfg: MailConfig,
     states: Mutex<BTreeMap<String, AccountState>>,
+    /// By account id: wakes its task to try again now (after a sign-in).
+    kicks: BTreeMap<String, Arc<Notify>>,
+    /// By account id: a sign-in waiting for the browser.
+    signing: Mutex<BTreeMap<String, JoinHandle<()>>>,
 }
 
 fn other(e: impl std::fmt::Display) -> Failure {
@@ -286,8 +324,63 @@ impl Inner {
             .ok_or_else(|| invalid(capability, format!("there is no mail account {id:?}")))
     }
 
-    fn password(&self, acc: &Account) -> Result<Option<String>> {
-        self.ctx.secret(&acc.secret_field())
+    /// What the account logs in with. `Ok(None)`: a password account with no password (a
+    /// server on this machine that takes mail without one).
+    async fn login(&self, acc: &Account) -> Result<Option<Login>, Failure> {
+        if acc.sign_in == SignIn::Password {
+            let password = self.ctx.secret(&acc.secret_field()).map_err(other)?;
+            return Ok(password.map(Login::Password));
+        }
+        oauth::access(&self.ctx, acc).await.map(|t| Some(Login::Token(t)))
+    }
+
+    fn t(&self, key: &str, args: &[(&str, &str)]) -> String {
+        let args: Vec<(&str, axon_kernel::FluentValue)> = args.iter().map(|(k, v)| (*k, v.to_string().into())).collect();
+        self.ctx.i18n.t(key, &args)
+    }
+
+    // ── Signing in in the browser ───────────────────────────────────────────────────
+
+    async fn sign_in(self: Arc<Self>, args: mail::SignIn) -> Result<Value> {
+        let acc = self.account(&args.account, mail::SIGN_IN)?.clone();
+        if acc.sign_in == SignIn::Password {
+            return Err(invalid(mail::SIGN_IN, format!("mail account {} signs in with a password", acc.id)));
+        }
+        let started = oauth::begin(&self.ctx, &acc).await.map_err(|e| {
+            Error::Plugin(if e == "no client id" {
+                self.t("mail-no-client-id", &[])
+            } else {
+                self.t("mail-sign-in-failed", &[("error", &e)])
+            })
+        })?;
+        let page = started.page.clone();
+        let me = self.clone();
+        let task = tokio::spawn(async move {
+            let done = tokio::time::timeout(
+                axon_kernel::loopback::PATIENCE,
+                started.finish(&me.ctx, &acc, |r| match r {
+                    Ok(()) => (me.t("mail-signed-in", &[]), me.t("mail-signed-in-note", &[])),
+                    Err(e) => (me.t("mail-sign-in-failed", &[("error", e)]), String::new()),
+                }),
+            )
+            .await;
+            match done {
+                Ok(Ok(())) => {
+                    tracing::info!(account = %acc.id, "mail-imap: signed in");
+                    if let Some(kick) = me.kicks.get(&acc.id) {
+                        kick.notify_one();
+                    }
+                }
+                Ok(Err(e)) => me.set_state(&acc, "sign_in", Some(me.t("mail-sign-in-failed", &[("error", &e)]))),
+                // Left unfinished: the account still waits for a sign-in.
+                Err(_) => {}
+            }
+            me.signing.lock().unwrap().remove(&acc.id);
+        });
+        if let Some(earlier) = self.signing.lock().unwrap().insert(args.account.clone(), task) {
+            earlier.abort();
+        }
+        Ok(serde_json::to_value(axon_contracts::auth::SignInPage { url: page })?)
     }
 
     // ── The watching connection ─────────────────────────────────────────────────────
@@ -296,19 +389,30 @@ impl Inner {
         let mut backoff = BACKOFF_MIN;
         loop {
             self.set_state(&acc, "connecting", None);
-            let failure = match self.password(&acc) {
-                Ok(Some(pw)) => match self.session(&acc, &pw, &mut backoff).await {
+            let failure = match self.login(&acc).await {
+                Ok(Some(login)) => match self.session(&acc, &login, &mut backoff).await {
                     Ok(never) => match never {},
                     Err(f) => f,
                 },
                 Ok(None) => Failure::Auth("no password is stored for this account".into()),
-                Err(e) => Failure::Other(e.to_string()),
+                Err(f) => f,
             };
             match failure {
                 Failure::Auth(m) => {
                     tracing::warn!(account = %acc.id, error = %m, "mail-imap: login refused");
-                    self.set_state(&acc, "auth_failed", Some(m));
-                    tokio::time::sleep(AUTH_RETRY).await;
+                    if acc.sign_in == SignIn::Password {
+                        self.set_state(&acc, "auth_failed", Some(m));
+                    } else {
+                        // Signing in (again) is the way out; the reason, unless it is
+                        // only that the user never did.
+                        let shown = (m != oauth::NOT_SIGNED_IN).then_some(m);
+                        self.set_state(&acc, "sign_in", shown);
+                    }
+                    let kick = self.kicks.get(&acc.id).cloned().unwrap_or_default();
+                    tokio::select! {
+                        _ = tokio::time::sleep(AUTH_RETRY) => {}
+                        _ = kick.notified() => {}
+                    }
                 }
                 Failure::Other(m) => {
                     tracing::info!(account = %acc.id, error = %m, retry_in = ?backoff, "mail-imap: offline");
@@ -324,11 +428,11 @@ impl Inner {
     async fn session(
         &self,
         acc: &Account,
-        password: &str,
+        login: &Login,
         backoff: &mut Duration,
     ) -> Result<std::convert::Infallible, Failure> {
         let store = &self.ctx.store;
-        let mut s = imap::connect(acc, password).await?;
+        let mut s = imap::connect(acc, login).await?;
 
         if self.cfg.learn_sent > 0 && !db::learned(store, &acc.id).map_err(other)? {
             match within(FETCH_TIMEOUT, self.learn(&mut s)).await {
@@ -463,10 +567,11 @@ impl Inner {
     // ── On-demand connections ───────────────────────────────────────────────────────
 
     async fn open(&self, acc: &Account) -> Result<Imap> {
-        let pw = self
-            .password(acc)?
+        let login = self
+            .login(acc)
+            .await?
             .ok_or_else(|| Error::Refused(format!("no password is stored for mail account {}", acc.id)))?;
-        Ok(imap::connect(acc, &pw).await?)
+        Ok(imap::connect(acc, &login).await?)
     }
 
     async fn search(&self, args: Search) -> Result<Vec<Summary>> {
@@ -690,7 +795,7 @@ impl Inner {
             .ok_or_else(|| invalid(mail::SEND, format!("there is no draft {:?}", args.draft)))?;
         let d = &stored.draft;
         let acc = self.account(&d.account, mail::SEND)?;
-        let password = self.password(acc)?;
+        let login = self.login(acc).await?;
         let message_id = format!("{}@{}", new_id().to_lowercase(), acc.domain());
         let message = smtp::build(
             acc,
@@ -706,7 +811,7 @@ impl Inner {
             mail::SEND,
         )?;
         let raw = message.formatted();
-        smtp::send(acc, password.as_deref(), message).await?;
+        smtp::send(acc, login.as_ref(), message).await?;
 
         db::delete_draft(&self.ctx.store, &d.id)?;
         let recipients: Vec<String> = d.to.iter().chain(&d.cc).map(|a| parse::bare(a)).collect();

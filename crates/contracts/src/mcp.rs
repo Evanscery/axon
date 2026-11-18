@@ -58,8 +58,4 @@ pub struct SignIn {
     pub server: String,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
-pub struct SignInPage {
-    /// The service's own sign-in page, to open in a browser.
-    pub url: String,
-}
+pub use crate::auth::SignInPage;

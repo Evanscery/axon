@@ -24,6 +24,14 @@ pub const DRAFTS: &str = "mail.drafts";
 pub const SEND: &str = "mail.send";
 /// `SendArgs` → `{ discarded }`.
 pub const DISCARD: &str = "mail.discard";
+/// `SignIn{account}` → `auth::SignInPage{url}`: starts signing in to an account that signs
+/// in in the browser (OAuth). It connects once the user agreed there.
+pub const SIGN_IN: &str = "mail.sign_in";
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct SignIn {
+    pub account: String,
+}
 
 /// `Item::meta` of a mail.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -44,7 +52,8 @@ pub struct Meta {
 pub struct AccountState {
     pub account: String,
     pub address: String,
-    /// `connecting`, `online`, `offline`, `auth_failed`.
+    /// `connecting`, `online`, `offline`, `auth_failed`, `sign_in` (the user has to sign
+    /// in in the browser, or sign in again).
     pub state: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,

@@ -21,6 +21,7 @@ pub mod envelope;
 pub mod error;
 pub mod i18n;
 pub mod kernel;
+pub mod loopback;
 pub mod plugin;
 pub mod privacy;
 pub mod registry;

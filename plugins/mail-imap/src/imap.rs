@@ -137,15 +137,41 @@ async fn greeting(client: &mut Client<Stream>) -> Result<(), Failure> {
     }
 }
 
+/// What the account logs in with.
+pub enum Login {
+    Password(String),
+    /// An OAuth access token, given as XOAUTH2.
+    Token(String),
+}
+
+/// XOAUTH2 (RFC 7628's predecessor that Gmail and Outlook speak): the user and the token
+/// at once. A server that refuses sends its reason as a challenge and waits for an empty
+/// answer before saying NO.
+struct XOAuth2<'a> {
+    user: &'a str,
+    token: &'a str,
+    sent: bool,
+}
+
+impl async_imap::Authenticator for XOAuth2<'_> {
+    type Response = String;
+    fn process(&mut self, _: &[u8]) -> String {
+        if std::mem::replace(&mut self.sent, true) {
+            return String::new();
+        }
+        format!("user={}\x01auth=Bearer {}\x01\x01", self.user, self.token)
+    }
+}
+
 /// Connects and logs in.
-pub async fn connect(acc: &Account, password: &str) -> Result<Imap, Failure> {
-    match tokio::time::timeout(COMMAND_TIMEOUT, connect_inner(acc, password)).await {
+pub async fn connect(acc: &Account, login: &Login) -> Result<Imap, Failure> {
+    match tokio::time::timeout(COMMAND_TIMEOUT, connect_inner(acc, login)).await {
         Ok(r) => r,
         Err(_) => Err(Failure::Other(format!("{}:{} did not answer", acc.imap_host, acc.imap_port))),
     }
 }
 
-async fn connect_inner(acc: &Account, password: &str) -> Result<Imap, Failure> {
+async fn connect_inner(acc: &Account, login: &Login) -> Result<Imap, Failure> {
     let host = acc.imap_host.trim();
     let tcp = TcpStream::connect((host, acc.imap_port)).await?;
     let client = match acc.imap_security {
@@ -169,7 +195,11 @@ async fn connect_inner(acc: &Account, password: &str) -> Result<Imap, Failure> {
             c
         }
     };
-    client.login(acc.login(), password).await.map_err(|(e, _)| match e {
+    let logged_in = match login {
+        Login::Password(password) => client.login(acc.login(), password).await,
+        Login::Token(token) => client.authenticate("XOAUTH2", XOAuth2 { user: acc.login(), token, sent: false }).await,
+    };
+    logged_in.map_err(|(e, _)| match e {
         ImapError::No(m) | ImapError::Bad(m) => Failure::Auth(m),
         other => Failure::Other(other.to_string()),
     })

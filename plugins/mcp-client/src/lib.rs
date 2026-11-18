@@ -70,20 +70,12 @@ impl Shared {
         }
     }
 
-    /// The page the browser comes back to after a sign-in.
-    fn page(&self, result: Result<(), &str>) -> String {
-        let (title, text) = match result {
+    /// The page the browser comes back to after a sign-in: title and text.
+    fn page(&self, result: Result<(), &str>) -> (String, String) {
+        match result {
             Ok(()) => (self.t("mcp-signed-in", &[]), self.t("mcp-signed-in-note", &[])),
             Err(e) => (self.t("mcp-sign-in-failed", &[("error", &cut(e, REASON_CHARS))]), String::new()),
-        };
-        let esc = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
-        format!(
-            "<!doctype html><meta charset=utf-8><meta name=viewport content=\"width=device-width\"><title>Axon</title>\
-             <body style=\"font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1rem\">\
-             <h1 style=\"font-size:1.3rem\">{}</h1><p>{}</p></body>",
-            esc(&title),
-            esc(&text)
-        )
+        }
     }
 
     fn failed(&self, server: &str, reason: String) {
@@ -257,7 +249,7 @@ async fn sign_in(shared: Arc<Shared>, request: mcp::SignIn) -> Result<Value> {
     let waiting = shared.clone();
     let id = server.id.clone();
     let task = tokio::spawn(async move {
-        let done = tokio::time::timeout(auth::SIGN_IN_PATIENCE, started.finish(|r| waiting.page(r))).await;
+        let done = tokio::time::timeout(axon_kernel::loopback::PATIENCE, started.finish(|r| waiting.page(r))).await;
         match done {
             Ok(Ok(())) => {
                 tracing::info!(server = %id, "signed in to MCP server");

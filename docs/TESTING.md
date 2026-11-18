@@ -14,7 +14,8 @@ provides the real capability, so the plugin under test cannot tell the differenc
 | `Stub` | crates/testkit | any other plugin: closures answer its capabilities, every call is recorded |
 | recorded HTTP exchanges | plugins/models tests | provider protocols (OpenAI-compatible, Anthropic, Gemini) |
 | scripted HTTP server | plugins/judge tests | the Jev API on a local socket |
-| IMAP and SMTP servers | plugins/mail-imap/tests/support | a mailbox on a local socket |
+| IMAP and SMTP servers | plugins/mail-imap/tests/support | a mailbox on a local socket (LOGIN, AUTH PLAIN, and XOAUTH2 for both) |
+| provider's sign-in | plugins/mail-imap/tests/mail_imap.rs | a mail provider's OAuth (consent page that agrees at once, PKCE checked, token and renewal, a withdrawn grant) on loopback (axum) |
 | injected clock | plugins/scheduler (`Scheduler::with_clock`) | time |
 | SIP registrar and phone | plugins/sip/tests/sip.rs | a phone service and the other party, with real SIP and RTP on loopback |
 | stand-in sound system and line | plugins/audio-device/tests/audio.rs | the speaker and microphone (16 kHz, read and spoken into by the test) and the line's `call.monitor` |
@@ -46,7 +47,8 @@ agrees at once, the token); the test opens the sign-in page as a browser would, 
 back to the plugin's loopback page, sees the server connect with the new token, the
 tokens kept in the secret store, and the server connect again after a restart without
 signing in. Programs over stdio are not
-run in tests.
+run in tests. The browser's way back (`axon_kernel::loopback`) is shared with mail
+sign-ins and has its own test in the kernel.
 
 The models inside the app (`axon-models-local`) are tested in two layers. Without the
 `llama` feature the tests drive the plugin with a scripted engine and a loopback file
