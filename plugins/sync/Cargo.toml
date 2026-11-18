@@ -1,0 +1,34 @@
+[package]
+name = "axon-sync"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "The user's memory and skills on all their devices, without a server: end-to-end encrypted logs on a folder or a WebDAV server"
+
+[dependencies]
+axon-kernel.workspace = true
+axon-contracts.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+schemars.workspace = true
+tokio = { workspace = true, features = ["sync", "rt", "time", "fs"] }
+tracing.workspace = true
+rusqlite = { version = "0.42", features = ["bundled"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
+url = "2"
+# The vault's encryption, as NKNote has it (crates/core/src/crypto.rs).
+chacha20poly1305 = "0.10"
+argon2 = "0.5"
+hkdf = "0.12"
+sha2 = "0.10"
+data-encoding = "2"
+getrandom = "0.3"
+ulid = "1"
+
+[dev-dependencies]
+axon-memory = { path = "../memory" }
+axon-skills = { path = "../skills" }
+# A real WebDAV server (in memory) for the WebDAV storage's test.
+dav-server = { version = "0.12", default-features = false, features = ["memfs"] }
+axum = "0.8"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "fs", "net"] }

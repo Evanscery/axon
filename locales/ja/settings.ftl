@@ -312,6 +312,24 @@ cfg-script-host-scripts-note = 名前（英数字、_、-）ごとのスクリ�
 cfg-script-host-memory_mb-note = 1 つのスクリプトが使えるメモリ（MB）。
 cfg-script-host-seconds-note = 1 回のツール呼び出しやイベントにかけられる最長の時間（秒）。
 
+## sync
+cfg-sync-storage = ストレージ
+cfg-sync-storage-note = 保管庫の場所。
+cfg-sync-folder = フォルダー
+cfg-sync-folder-note = フォルダーに保存するときのフォルダー。
+cfg-sync-webdav_url = WebDAV のアドレス
+cfg-sync-webdav_url-note = WebDAV に保存するときの、そのフォルダーのアドレス。
+cfg-sync-webdav_user = WebDAV のユーザー名
+cfg-sync-webdav_user-note = WebDAV サーバーのユーザー名。
+cfg-sync-webdav_password = WebDAV のパスワード
+cfg-sync-webdav_password-note = シークレットストアに保存されます。
+cfg-sync-device_name = このデバイスの名前
+cfg-sync-device_name-note = ほかのデバイスに表示される名前。
+cfg-sync-minutes = 同期の間隔（分）
+cfg-sync-minutes-note = 同期と同期の間の分数。変更があれば早めに同期します。0：頼まれたときだけ。
+cfg-sync-skip = 同期しないもの
+cfg-sync-skip-note = ほかのデバイスに持っていかないもの：memory、skills。
+
 ## audio-device
 cfg-audio-device-input = マイク
 cfg-audio-device-output = スピーカー
@@ -345,6 +363,7 @@ part-reflect = 振り返り
 part-sip = 電話回線
 part-call-pipecat = 通話の音声
 part-audio-device = 音声デバイス
+part-sync = ほかのデバイス
 part-script-host = スクリプト
 part-notify-ntfy = スマートフォンへ通知（ntfy）
 part-notify-telegram = スマートフォンへ通知（Telegram）

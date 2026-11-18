@@ -32,6 +32,7 @@ axon-call-pipecat = { path = "../../plugins/call-pipecat" }
 axon-audio-device = { path = "../../plugins/audio-device" }
 axon-notify-push = { path = "../../plugins/notify-push" }
 axon-script-host = { path = "../../plugins/script-host" }
+axon-sync = { path = "../../plugins/sync" }
 axon-mcp-client = { path = "../../plugins/mcp-client" }
 # Models inside the app; llama.cpp itself comes with the `llama` feature.
 axon-models-local = { path = "../../plugins/models-local" }

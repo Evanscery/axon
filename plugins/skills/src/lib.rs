@@ -13,6 +13,7 @@
 mod file;
 
 use axon_contracts::context::{Section, SectionArgs};
+use axon_contracts::sync::{self, Apply, Item};
 use axon_contracts::skills::{
     self, Action, Change, Changed, Enable, File, Named, Revert, Skill, Summary, Write, Written,
 };
@@ -172,6 +173,12 @@ impl Inner {
 
     /// Makes the skill `name` be `next` (None: gone), keeping what it was.
     fn put(&self, capability: &str, name: &str, next: Option<Skill>, by: &str) -> Result<Written> {
+        self.put_with(capability, name, next, by, true)
+    }
+
+    /// `room`: refuse a skill the index has no room for (another device's is taken
+    /// switched off instead).
+    fn put_with(&self, capability: &str, name: &str, next: Option<Skill>, by: &str, room: bool) -> Result<Written> {
         let before = self.row(name)?;
         let next = next.map(|s| self.checked(capability, s)).transpose()?;
         let change = match (&before, &next) {
@@ -183,7 +190,7 @@ impl Inner {
             (Some(_), Some(_)) => Change::Updated,
             (Some(_), None) => Change::Removed,
         };
-        if let Some(n) = &next {
+        if let Some(n) = next.as_ref().filter(|_| room) {
             if before.as_ref().is_none_or(|b| b.enabled) {
                 self.room(capability, name, &n.description)?;
             }
@@ -270,6 +277,43 @@ impl Inner {
         Ok(row.skill)
     }
 
+    fn sync_state(&self) -> Result<Vec<Item>> {
+        let mut out = Vec::new();
+        for s in self.list()? {
+            let Some(row) = self.row(&s.name)? else { continue };
+            let value = serde_json::json!({ "description": row.skill.description, "body": row.skill.body, "enabled": row.enabled });
+            out.push(Item { key: s.name, value });
+        }
+        Ok(out)
+    }
+
+    /// What does not pass the checks stays out; what has no room in the index comes in
+    /// switched off.
+    fn sync_apply(&self, a: Apply) -> Result<()> {
+        let cap = skills::SYNC_APPLY;
+        for name in a.delete {
+            if self.row(&name)?.is_some() {
+                self.put(cap, &name, None, sync::BY)?;
+            }
+        }
+        for item in a.put {
+            let v = &item.value;
+            let skill = Skill {
+                name: item.key.clone(),
+                description: v["description"].as_str().unwrap_or_default().to_string(),
+                body: v["body"].as_str().unwrap_or_default().to_string(),
+            };
+            let Ok(skill) = self.checked(cap, skill) else { continue };
+            let enabled = v["enabled"].as_bool().unwrap_or(true) && self.room(cap, &skill.name, &skill.description).is_ok();
+            self.put_with(cap, &item.key, Some(skill), sync::BY, false)?;
+            self.ctx.store.with(|db| {
+                db.execute("UPDATE skills_skills SET enabled = ?2 WHERE name = ?1", params![item.key, enabled])?;
+                Ok(())
+            })?;
+        }
+        Ok(())
+    }
+
     fn import(&self, text: &str, by: &str) -> Result<Written> {
         let skill = file::parse(text).ok_or_else(|| self.refuse(skills::IMPORT, "skills-bad-file", &[]))?;
         let name = skill.name.clone();
@@ -337,6 +381,8 @@ impl Plugin for Skills {
                 skills::EXPORT,
                 skills::ENABLE,
                 skills::REVERT,
+                skills::SYNC_STATE,
+                skills::SYNC_APPLY,
             ]
             .map(String::from)
             .to_vec(),
@@ -444,7 +490,7 @@ impl Plugin for Skills {
             },
         ))?;
 
-        let i = inner;
+        let i = inner.clone();
         ctx.provide(FnCapability::new(
             skills::REVERT,
             "Put a skill back to what it was before a change.",
@@ -452,6 +498,20 @@ impl Plugin for Skills {
                 let i = i.clone();
                 async move { Ok(serde_json::to_value(i.revert(r.version, &cx.caller)?)?) }
             },
-        ))
+        ))?;
+
+        let i = inner.clone();
+        ctx.provide(FnCapability::new(skills::SYNC_STATE, "The skills, for the user's other devices.", move |_: Value, _cx| {
+            let i = i.clone();
+            async move { Ok(serde_json::to_value(i.sync_state()?)?) }
+        }))?;
+        let i = inner;
+        ctx.provide(FnCapability::new(skills::SYNC_APPLY, "What another device changed.", move |a: Apply, _cx| {
+            let i = i.clone();
+            async move {
+                i.sync_apply(a)?;
+                Ok(serde_json::json!({}))
+            }
+        }))
     }
 }

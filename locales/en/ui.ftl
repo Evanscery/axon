@@ -259,6 +259,41 @@ calls-line-auth_failed = The phone service refused the user name or password.
 calls-voice-none = Nothing on this device can speak in a call yet.
 calls-settings = Phone settings
 settings-phone = Phone
+settings-sync = Your other devices
+settings-sync-note = What Axon remembers about you and its skills, the same on your computer and your phone. Through storage you already have, encrypted with a password only you know.
+sync-none = Not set up.
+sync-set-up = Set up
+sync-webdav = WebDAV server
+sync-folder = Folder
+sync-folder-path = Folder
+sync-folder-note = A folder your sync app keeps the same on your computers (OneDrive, Dropbox, Syncthing). Phones use a WebDAV server.
+sync-url = Address
+sync-url-note = The WebDAV address of an empty folder, e.g. on Nextcloud, 坚果云 or a NAS.
+sync-user = User name
+sync-server-password = Password of the server
+sync-join-note = The first device makes the vault with this password; the others join with the same one. Nobody without it can read what is stored.
+sync-password = Vault password
+sync-new-password = New vault password
+sync-recovery-code = Recovery code
+sync-join = Join
+sync-forgot = I forgot the password
+sync-remembered = I know the password
+sync-working = Working…
+sync-recovery = The vault is made. Its recovery code:
+sync-recovery-note = Keep it somewhere safe. With it you can set a new password if you forget this one; it is not shown again.
+sync-recovery-kept = I have kept it
+sync-ago = { $minutes ->
+    [0] Synced just now
+    [one] Synced a minute ago
+   *[other] Synced { $minutes } minutes ago
+}
+sync-waiting = Not synced yet
+sync-failed = The last sync did not go through
+sync-now = Sync now
+sync-devices = With: { $names }
+sync-alone = No other device has joined yet.
+sync-leave = Leave on this device
+sync-off = Turn off
 settings-scripts = Scripts
 settings-scripts-note = JavaScript you write that gives the assistant tools or acts on events. A script reaches only what you let it call, and has no file or network access of its own.
 scripts-none = No scripts yet.

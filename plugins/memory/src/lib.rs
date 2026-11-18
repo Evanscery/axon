@@ -7,6 +7,7 @@
 
 use axon_contracts::context::{Section, SectionArgs};
 use axon_contracts::memory::{self, Changed, Edit, Entry, Remember, State, Target};
+use axon_contracts::sync::{self, Apply, Item};
 use axon_kernel::capability::FnCapability;
 use axon_kernel::envelope::now_ms;
 use axon_kernel::{async_trait, Ctx, Egress, Error, FluentValue, Manifest, Plugin, Result, Value};
@@ -169,6 +170,54 @@ impl Inner {
         self.state()
     }
 
+    fn sync_state(&self) -> Result<Vec<Item>> {
+        let mut out = Vec::new();
+        for t in [Target::Profile, Target::Notes] {
+            for e in self.list(t)? {
+                let value = serde_json::json!({ "target": name(t), "text": e.text });
+                out.push(Item { key: format!("{}:{}", name(t), e.text), value });
+            }
+        }
+        Ok(out)
+    }
+
+    /// Entries are their text: a changed one is the old removed and the new added.
+    fn sync_apply(&self, a: Apply) -> Result<()> {
+        let target = |s: &str| match s {
+            "profile" => Some(Target::Profile),
+            "notes" => Some(Target::Notes),
+            _ => None,
+        };
+        let mut changed = Vec::new();
+        for key in a.delete {
+            let Some((t, text)) = key.split_once(':') else { continue };
+            let Some(t) = target(t) else { continue };
+            let n = self.ctx.store.with(|db| {
+                Ok(db.execute("DELETE FROM memory_entries WHERE target = ?1 AND text = ?2", params![name(t), text])?)
+            })?;
+            if n > 0 {
+                changed.push(Changed { target: t, action: Edit::Remove, text: text.to_string(), by: sync::BY.into() });
+            }
+        }
+        for item in a.put {
+            let (Some(t), Some(text)) = (item.value["target"].as_str().and_then(target), item.value["text"].as_str()) else { continue };
+            let n = self.ctx.store.with(|db| {
+                Ok(db.execute(
+                    "INSERT INTO memory_entries (target, text, ts, by) SELECT ?1, ?2, ?3, ?4
+                     WHERE NOT EXISTS (SELECT 1 FROM memory_entries WHERE target = ?1 AND text = ?2)",
+                    params![name(t), text, now_ms(), sync::BY],
+                )?)
+            })?;
+            if n > 0 {
+                changed.push(Changed { target: t, action: Edit::Add, text: text.to_string(), by: sync::BY.into() });
+            }
+        }
+        for ev in changed {
+            self.ctx.emit(memory::TOPIC_CHANGED, serde_json::to_value(ev)?)?;
+        }
+        Ok(())
+    }
+
     /// Both lists as the prompt shows them. The headers carry how full each list is, so
     /// the model tidies up before it runs out of room.
     fn snapshot(&self) -> Result<String> {
@@ -201,7 +250,9 @@ impl Plugin for Memory {
         Manifest {
             name: "memory".into(),
             version: env!("CARGO_PKG_VERSION").into(),
-            provides: [memory::SNAPSHOT, memory::REMEMBER, memory::STATE].map(String::from).to_vec(),
+            provides: [memory::SNAPSHOT, memory::REMEMBER, memory::STATE, memory::SYNC_STATE, memory::SYNC_APPLY]
+                .map(String::from)
+                .to_vec(),
             emits: vec![memory::TOPIC_CHANGED.into()],
             egress: Egress::None,
             config_schema: serde_json::to_value(schemars::schema_for!(MemoryConfig)).unwrap_or(Value::Null),
@@ -252,10 +303,24 @@ impl Plugin for Memory {
             },
         ))?;
 
-        let i = inner;
+        let i = inner.clone();
         ctx.provide(FnCapability::new(memory::STATE, "Both lists and their limits.", move |_: NoArgs, _cx| {
             let i = i.clone();
             async move { Ok(serde_json::to_value(i.state()?)?) }
+        }))?;
+
+        let i = inner.clone();
+        ctx.provide(FnCapability::new(memory::SYNC_STATE, "Both lists, for the user's other devices.", move |_: NoArgs, _cx| {
+            let i = i.clone();
+            async move { Ok(serde_json::to_value(i.sync_state()?)?) }
+        }))?;
+        let i = inner;
+        ctx.provide(FnCapability::new(memory::SYNC_APPLY, "What another device changed.", move |a: Apply, _cx| {
+            let i = i.clone();
+            async move {
+                i.sync_apply(a)?;
+                Ok(serde_json::json!({}))
+            }
         }))
     }
 }

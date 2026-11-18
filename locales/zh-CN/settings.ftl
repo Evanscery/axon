@@ -312,6 +312,24 @@ cfg-script-host-scripts-note = 脚本，按名称（字母、数字、_ 和 -）
 cfg-script-host-memory_mb-note = 一个脚本最多能用的内存（MB）。
 cfg-script-host-seconds-note = 一次工具调用或一个事件最长能用的时间（秒）。
 
+## sync
+cfg-sync-storage = 存储
+cfg-sync-storage-note = 保险库所在的位置。
+cfg-sync-folder = 文件夹
+cfg-sync-folder-note = 用文件夹存储时的文件夹。
+cfg-sync-webdav_url = WebDAV 地址
+cfg-sync-webdav_url-note = 用 WebDAV 存储时，那个文件夹的地址。
+cfg-sync-webdav_user = WebDAV 用户名
+cfg-sync-webdav_user-note = WebDAV 服务器的用户名。
+cfg-sync-webdav_password = WebDAV 密码
+cfg-sync-webdav_password-note = 保存在密钥库。
+cfg-sync-device_name = 这台设备的名称
+cfg-sync-device_name-note = 在其他设备上显示的名称。
+cfg-sync-minutes = 同步间隔（分钟）
+cfg-sync-minutes-note = 两次同步之间的分钟数；有变化时会提前同步。0：只在手动要求时同步。
+cfg-sync-skip = 不同步
+cfg-sync-skip-note = 不带到其他设备的内容：memory、skills。
+
 ## audio-device
 cfg-audio-device-input = 麦克风
 cfg-audio-device-output = 扬声器
@@ -345,6 +363,7 @@ part-reflect = 反思
 part-sip = 电话线路
 part-call-pipecat = 通话语音
 part-audio-device = 声音设备
+part-sync = 其他设备
 part-script-host = 脚本
 part-notify-ntfy = 推送到手机（ntfy）
 part-notify-telegram = 推送到手机（Telegram）

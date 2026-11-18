@@ -129,6 +129,11 @@ name = "notify-telegram"
 id = "scripts"
 name = "script-host"
 
+# Memory and skills on the user's other devices: off until storage is chosen.
+[[entry]]
+id = "sync"
+name = "sync"
+
 # Tools of MCP servers: none until the user adds a server in the settings.
 [[entry]]
 id = "mcp"

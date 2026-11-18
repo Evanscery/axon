@@ -182,6 +182,16 @@ cfg-script-host-scripts = Scripts
 cfg-script-host-memory_mb = Memory per script (MB)
 cfg-script-host-seconds = Time limit (seconds)
 
+## sync
+cfg-sync-storage = Storage
+cfg-sync-folder = Folder
+cfg-sync-webdav_url = WebDAV address
+cfg-sync-webdav_user = WebDAV user name
+cfg-sync-webdav_password = WebDAV password
+cfg-sync-device_name = This device's name
+cfg-sync-minutes = Minutes between syncs
+cfg-sync-skip = Not carried
+
 ## audio-device
 cfg-audio-device-input = Microphone
 cfg-audio-device-output = Speaker
@@ -210,6 +220,7 @@ part-reflect = Reflection
 part-sip = Phone line
 part-call-pipecat = Call voice
 part-audio-device = Sound devices
+part-sync = Other devices
 part-script-host = Scripts
 part-notify-ntfy = Push to phone (ntfy)
 part-notify-telegram = Push to phone (Telegram)

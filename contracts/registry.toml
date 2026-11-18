@@ -127,8 +127,8 @@ note = "tools of MCP servers (rmcp client): Streamable HTTP on every platform, p
 
 [[plugin]]
 name = "sync"
-status = "reserved"
-note = "multi-device sync over dumb storage: reuse NKNote crates/core/src/sync.rs + remote/"
+status = "implemented"
+note = "the user's memory and skills on all their devices without a server: NKNote's vault (Argon2id + XChaCha20-Poly1305, recovery code) and dumb storage (folder, WebDAV), per-device logs of keyed records, latest write wins; participants provide <ns>.sync_state and <ns>.sync_apply"
 
 [[plugin]]
 name = "script-host"
@@ -253,6 +253,12 @@ id = "mail.state"
 owner = "mail-imap"
 status = "implemented"
 note = "AccountState"
+
+[[topic]]
+id = "sync.round"
+owner = "sync"
+status = "implemented"
+note = "Status, after each round"
 
 [[topic]]
 id = "memory.changed"
@@ -754,6 +760,54 @@ id = "mcp.*"
 owner = "mcp-client"
 status = "implemented"
 note = "family: one capability mcp.<server>.<tool> per tool of a reachable MCP server, registered and withdrawn while running"
+
+[[capability]]
+id = "sync.status"
+owner = "sync"
+status = "implemented"
+note = "{} -> Status{configured, connected, last, error, collections, devices}"
+
+[[capability]]
+id = "sync.connect"
+owner = "sync"
+status = "implemented"
+note = "Connect{password, recovery?} -> Connected{created, recovery?}: joins the storage's vault, making one when there is none"
+
+[[capability]]
+id = "sync.disconnect"
+owner = "sync"
+status = "implemented"
+note = "{} -> {}: leaves the vault on this device"
+
+[[capability]]
+id = "sync.now"
+owner = "sync"
+status = "implemented"
+note = "{} -> Round{pushed, pulled}"
+
+[[capability]]
+id = "memory.sync_state"
+owner = "memory"
+status = "implemented"
+note = "{} -> Vec<Item{key <target>:<text>, value {target, text}}>: for sync"
+
+[[capability]]
+id = "memory.sync_apply"
+owner = "memory"
+status = "implemented"
+note = "Apply{put, delete} -> {}: another device's changes, limits not applied"
+
+[[capability]]
+id = "skills.sync_state"
+owner = "skills"
+status = "implemented"
+note = "{} -> Vec<Item{key name, value {description, body, enabled}}>: for sync"
+
+[[capability]]
+id = "skills.sync_apply"
+owner = "skills"
+status = "implemented"
+note = "Apply{put, delete} -> {}: another device's changes; one without room in the index comes in switched off"
 
 [[capability]]
 id = "script.*"

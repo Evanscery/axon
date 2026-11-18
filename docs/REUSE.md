@@ -6,7 +6,7 @@ Code that already exists in the other projects on this machine. Look here (or ru
 ## NKNote — ~/projects/diary-editor (Tauri 2 + Rust core + Svelte 5, Android shipped)
 
 - crates/core/src/crypto.rs — Argon2id key derivation, XChaCha20-Poly1305, recovery code. Use for encryption at rest.
-- crates/core/src/sync.rs, crates/core/src/remote/ — serverless multi-device sync over dumb storage (folder, WebDAV, Google Drive). Reserved for the sync plugin.
+- crates/core/src/sync.rs, crates/core/src/remote/ — serverless multi-device sync over dumb storage (folder, WebDAV, Google Drive). Taken into `plugins/sync` (crypto.rs, remote.rs; the round in lib.rs follows sync.rs with keyed records instead of Loro documents).
 - crates/devserver — the core exposed over HTTP for browser development and Playwright tests. Pattern for crates/devserver here.
 - src-tauri/ (gen/android, keystore.properties handling) — Android project, signing, compressed native lib.
 - tests/e2e — Playwright two-instance browser tests.
@@ -44,5 +44,6 @@ Code that already exists in the other projects on this machine. Look here (or ru
 - earshot 1.2 (MIT OR Apache-2.0) — voice activity detection in pure Rust, for call-pipecat's native engine.
 - tokio-tungstenite 0.29 (MIT), rmp-serde 1.3 (MIT) — WebSockets and MessagePack for Soniox and Fish Audio in the native engine.
 - oauth2 5.0 (MIT OR Apache-2.0) — signing in to mail accounts in the browser (PKCE), in `mail-imap`.
+- chacha20poly1305 0.10, argon2 0.5, hkdf 0.12 (MIT OR Apache-2.0) — the sync vault's encryption, as NKNote has it; dav-server 0.12 (Apache-2.0) only in the sync plugin's tests.
 - rquickjs 0.14 (MIT) with QuickJS-ng (MIT) — the JavaScript runtime of `script-host`, without its standard library (no file or network access).
 - llama-cpp-4 0.12.0 (MIT OR Apache-2.0) with llama.cpp (MIT) — models inside the app; a patched copy in third_party/ (see its README).
