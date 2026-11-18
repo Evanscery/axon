@@ -55,6 +55,7 @@ fn call(row: &Row) -> rusqlite::Result<Call> {
             .get::<_, Option<String>>(12)?
             .and_then(|s| from_word::<Outcome>(&s)),
         error: row.get(13)?,
+        ..Default::default()
     })
 }
 

@@ -29,6 +29,7 @@ axon-mail-imap = { path = "../../plugins/mail-imap" }
 # The voice of calls: the speech program beside the app on a desktop, the engine built
 # into it on a phone.
 axon-call-pipecat = { path = "../../plugins/call-pipecat" }
+axon-audio-device = { path = "../../plugins/audio-device" }
 axon-mcp-client = { path = "../../plugins/mcp-client" }
 # Models inside the app; llama.cpp itself comes with the `llama` feature.
 axon-models-local = { path = "../../plugins/models-local" }

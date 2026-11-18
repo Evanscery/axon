@@ -111,7 +111,12 @@ note = "voice of calls: takes call.audio, reports through call.voice / call.note
 [[plugin]]
 name = "call-android"
 status = "reserved"
-note = "Android voice is call-pipecat's `native` engine. Kept for what is Android's own: core-telecom self-managed calls (system call screen, Bluetooth audio routing), when the user listens in"
+note = "Android voice is call-pipecat's `native` engine. Kept for what is Android's own: core-telecom self-managed calls (system call screen, Bluetooth audio routing) and the phone's speaker and microphone (echo cancelling) for call.monitor, when the user listens in"
+
+[[plugin]]
+name = "audio-device"
+status = "implemented"
+note = "the user's speaker and microphone on desktops (cpal): plays call.monitor when the user listens in on a call, and sends the microphone once they take it over"
 
 [[plugin]]
 name = "call-hfp"
@@ -634,10 +639,28 @@ status = "implemented"
 note = "Ref -> Call: answer a ringing incoming call"
 
 [[capability]]
+id = "call.listen"
+owner = "sip"
+status = "implemented"
+note = "Listen{call, on} -> Call: the user starts or stops hearing a connected call; opens stream call.monitor"
+
+[[capability]]
+id = "call.take"
+owner = "sip"
+status = "implemented"
+note = "Ref -> Call: the user takes over a connected call; the microphone replaces the voice, which lets go"
+
+[[capability]]
 id = "call.hangup"
 owner = "sip"
 status = "implemented"
 note = "Ref -> Call: drop, decline or hang up"
+
+[[capability]]
+id = "audio.state"
+owner = "audio-device"
+status = "implemented"
+note = "{} -> AudioState{available, error, outputs, inputs}: whether this device can play a call to the user"
 
 [[capability]]
 id = "call.list"
@@ -725,6 +748,12 @@ note = "SignIn{server} -> SignInPage{url}: OAuth sign-in (discovery, dynamic reg
 
 # ── Streams ──────────────────────────────────────────────────────────────────────────
 # Bytes between two plugins (kernel: Ctx::open_stream / take_stream). Same rule as above.
+
+[[stream]]
+id = "call.monitor"
+owner = "sip"
+status = "implemented"
+note = "id = call id; frames as call.audio. Line -> listener: both sides mixed; listener -> line: the microphone, sent on once the call is taken"
 
 [[stream]]
 id = "call.audio"

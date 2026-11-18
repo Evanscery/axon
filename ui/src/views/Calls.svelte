@@ -7,8 +7,10 @@
   type State = "waiting" | "dialing" | "ringing" | "talking" | "ended";
   interface Call {
     id: string; direction: "in" | "out"; peer: string; peer_name?: string; state: State; goal: string; language: string;
-    created: number; started?: number; ended?: number; outcome?: string; error?: string;
+    created: number; started?: number; ended?: number; outcome?: string; error?: string; listening?: boolean; taken?: boolean;
   }
+  /** This device's speaker and microphone; null where the app has none to offer. */
+  interface Audio { available: boolean; error?: string }
   interface Said { who: "assistant" | "peer"; text: string; ts: number }
   interface Line { state: string; address: string; error?: string; voice: boolean; voice_error?: string }
 
@@ -19,6 +21,9 @@
   let form = $state({ number: "", goal: "", language: "" });
   /** What was said in the calls that were opened, and in the one under way. */
   let said = $state<Record<string, Said[]>>({});
+  let audio = $state<Audio | null>(null);
+  /** The user asked to hear this call: when the call stops being heard, ask why. */
+  let wanted = "";
 
   const waiting = $derived(calls.filter((c) => c.state === "waiting"));
   const live = $derived(calls.find((c) => c.state === "dialing" || c.state === "ringing" || c.state === "talking"));
@@ -31,6 +36,7 @@
     ]);
     calls = list ?? [];
     line = lines?.[0] ?? null;
+    audio = await call<Audio>("audio.state").catch(() => null);
     loaded = true;
   }
 
@@ -47,6 +53,10 @@
       const changed: Call = e.payload;
       calls = [changed, ...calls.filter((c) => c.id !== changed.id)].sort((a, b) => b.created - a.created);
       if (changed.state === "ended" && changed.id in said) void read(changed.id);
+      if (changed.id === wanted && !changed.listening) {
+        wanted = "";
+        void call<Audio>("audio.state").then((a) => (audio = a)).catch(() => {});
+      }
     });
   });
 
@@ -68,6 +78,16 @@
   }
 
   const act = (capability: string, c: Call) => attempt(() => call(capability, { call: c.id }));
+
+  function listen(c: Call, on: boolean) {
+    wanted = on ? c.id : "";
+    return attempt(() => call("call.listen", { call: c.id, on }));
+  }
+
+  function take(c: Call) {
+    wanted = c.id;
+    return act("call.take", c);
+  }
   const who = (c: Call) => (c.peer_name ? `${c.peer_name} (${c.peer})` : c.peer);
   const heading = (c: Call) => t(c.direction === "out" ? "calls-to" : "calls-from", { peer: who(c) });
 
@@ -141,7 +161,7 @@
 
   {#if live}
     <section class="live" aria-live="polite">
-      <p class="small state"><i class="pulse" aria-hidden="true"></i>{t(`calls-state-${live.state}`)}</p>
+      <p class="small state"><i class="pulse" aria-hidden="true"></i>{t(live.taken ? "calls-state-taken" : `calls-state-${live.state}`)}</p>
       <h2>{heading(live)}</h2>
       {#if live.goal}<p class="goal">{live.goal}</p>{/if}
       {#if live.state === "talking"}
@@ -152,9 +172,17 @@
           <button class="btn primary" onclick={() => act("call.answer", live)}>{t("calls-answer")}</button>
           <button class="btn danger" onclick={() => act("call.hangup", live)}>{t("calls-decline")}</button>
         {:else}
+          {#if live.state === "talking" && audio?.available && !live.taken}
+            <button class="btn quiet" aria-pressed={!!live.listening} onclick={() => listen(live, !live.listening)}>
+              {t(live.listening ? "calls-listen-stop" : "calls-listen")}
+            </button>
+            <button class="btn primary" onclick={() => take(live)}>{t("calls-take")}</button>
+          {/if}
           <button class="btn danger" onclick={() => act("call.hangup", live)}>{t("calls-hangup")}</button>
         {/if}
       </div>
+      {#if live.state === "talking" && live.listening && !live.taken}<p class="small muted">{t("calls-take-note")}</p>{/if}
+      {#if live.state === "talking" && audio?.available && audio.error}<p class="small bad">{audio.error}</p>{/if}
     </section>
   {/if}
 

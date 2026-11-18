@@ -17,6 +17,7 @@ provides the real capability, so the plugin under test cannot tell the differenc
 | IMAP and SMTP servers | plugins/mail-imap/tests/support | a mailbox on a local socket |
 | injected clock | plugins/scheduler (`Scheduler::with_clock`) | time |
 | SIP registrar and phone | plugins/sip/tests/sip.rs | a phone service and the other party, with real SIP and RTP on loopback |
+| stand-in sound system and line | plugins/audio-device/tests/audio.rs | the speaker and microphone (16 kHz, read and spoken into by the test) and the line's `call.monitor` |
 | stand-in line, stand-in speech program | plugins/call-pipecat/tests/voice.rs | the `sip` plugin and the Python program, each end of the plugin's wire |
 | Soniox, Fish and plugin ends | sidecars/call-pipecat/tests | the two speech services (WebSocket on loopback) and the plugin's end of the wire |
 

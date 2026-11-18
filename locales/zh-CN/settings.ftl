@@ -284,6 +284,10 @@ cfg-call-pipecat-voice-note = 说话用的声音：Fish Audio 的声音 id。留
 cfg-call-pipecat-voice_model = 语音模型
 cfg-call-pipecat-voice_model-note = Fish Audio 的模型。
 
+## audio-device
+cfg-audio-device-input = 麦克风
+cfg-audio-device-output = 扬声器
+
 ## mcp-client
 cfg-mcp-client-call_seconds = 工具超时（秒）
 cfg-mcp-client-call_seconds-note = 工具调用超过这么多秒就放弃。
@@ -312,4 +316,5 @@ part-mail-imap = 邮件
 part-reflect = 反思
 part-sip = 电话线路
 part-call-pipecat = 通话语音
+part-audio-device = 声音设备
 part-mcp-client = 连接的工具

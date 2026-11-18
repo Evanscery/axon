@@ -19,7 +19,7 @@ pub mod sdp;
 pub mod ua;
 
 use axon_contracts::call::{
-    self, Call, Direction, Line, LineState, List, Outcome, Place, Record, Ref, Speaker, State, Voice,
+    self, Call, Direction, Line, LineState, List, Listen, Outcome, Place, Record, Ref, Speaker, State, Voice,
 };
 use axon_contracts::Item;
 use axon_kernel::capability::FnCapability;
@@ -31,7 +31,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::net::UdpSocket;
-use tokio::sync::mpsc::unbounded_channel;
+use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 use ua::{How, Leg, Signal, Ua};
@@ -46,6 +46,8 @@ struct Live {
     socket: Option<UdpSocket>,
     /// Stops the audio.
     media: Option<CancellationToken>,
+    /// Tells the audio about the user listening in and taking over.
+    control: Option<UnboundedSender<media::Control>>,
     /// We stopped waiting for the other side to pick up.
     gave_up: bool,
 }
@@ -190,6 +192,7 @@ impl Inner {
             offer: Vec::new(),
             socket: Some(socket),
             media: None,
+            control: None,
             gave_up: false,
         });
         drop(live);
@@ -257,22 +260,34 @@ impl Inner {
             .ctx
             .open_stream(call::STREAM_AUDIO, &live.call.id, media::WAITING_FRAMES)?;
         let cancel = CancellationToken::new();
+        let (control, control_rx) = unbounded_channel();
+        let (told, mut told_rx) = unbounded_channel();
         live.media = Some(cancel.clone());
+        live.control = Some(control);
         live.call.state = State::Talking;
         live.call.started = Some(now_ms());
         let call = live.call.clone();
 
         let inner = self.clone();
         let id = call.id.clone();
-        let limit = Duration::from_secs(u64::from(self.cfg.max_minutes.max(1)) * 60);
+        let parties = media::Parties {
+            voice: end,
+            control: control_rx,
+            told,
+            limit: Duration::from_secs(u64::from(self.cfg.max_minutes.max(1)) * 60),
+        };
         tokio::spawn(async move {
-            let audio = media::run(socket, remote, end, cancel);
-            // The voice letting go of the stream, or the time limit, ends the call.
-            let ours = match tokio::time::timeout(limit, audio).await {
-                Ok(media::Stopped::Cancelled) => false,
-                Ok(media::Stopped::VoiceGone) | Err(_) => true,
+            let audio = media::run(socket, remote, parties, cancel);
+            tokio::pin!(audio);
+            let stopped = loop {
+                tokio::select! {
+                    stopped = &mut audio => break stopped,
+                    Some(media::Told::ListenerLeft) = told_rx.recv() => inner.listener_left(&id).await,
+                }
             };
-            if ours {
+            // Nobody left on our side (the voice let go, the time is up, or the user who
+            // took the call stopped listening): the call ends.
+            if stopped != media::Stopped::Cancelled {
                 inner.hang_up_live(&id).await;
             }
         });
@@ -301,6 +316,44 @@ impl Inner {
             leg.hangup();
         }
         self.finish(id, outcome, None).await
+    }
+
+    /// The user starts or stops hearing the call, or takes it over (which needs hearing).
+    async fn listen(&self, capability: &str, id: &str, on: bool, take: bool) -> Result<Call> {
+        let mut guard = self.live.lock().await;
+        let live = guard
+            .as_mut()
+            .filter(|l| l.call.id == id && l.call.state == State::Talking)
+            .ok_or_else(|| self.refuse(capability, "sip-not-talking", &[]))?;
+        let control = live.control.clone().ok_or_else(|| self.refuse(capability, "sip-not-talking", &[]))?;
+        let gone = || self.refuse(capability, "sip-not-talking", &[]);
+        if on && !live.call.listening {
+            let end = self.ctx.open_stream(call::STREAM_MONITOR, id, media::WAITING_FRAMES)?;
+            control.send(media::Control::Listen(end)).map_err(|_| gone())?;
+            live.call.listening = true;
+        }
+        if !on && live.call.listening {
+            control.send(media::Control::Unlisten).map_err(|_| gone())?;
+            live.call.listening = false;
+        }
+        if take && !live.call.taken {
+            control.send(media::Control::Take).map_err(|_| gone())?;
+            live.call.taken = true;
+        }
+        let call = live.call.clone();
+        drop(guard);
+        self.save(&call)?;
+        Ok(call)
+    }
+
+    /// The listener let go of the call's sound by itself (its device failed or closed).
+    async fn listener_left(&self, id: &str) {
+        let mut guard = self.live.lock().await;
+        let Some(live) = guard.as_mut().filter(|l| l.call.id == id && l.call.listening) else { return };
+        live.call.listening = false;
+        let call = live.call.clone();
+        drop(guard);
+        let _ = self.save(&call);
     }
 
     async fn hangup(&self, id: &str) -> Result<Call> {
@@ -422,7 +475,7 @@ impl Inner {
         }
         leg.ring();
         let _ = self.save(&call);
-        *live = Some(Live { call: call.clone(), leg: leg.clone(), offer, socket: None, media: None, gave_up: false });
+        *live = Some(Live { call: call.clone(), leg: leg.clone(), offer, socket: None, media: None, control: None, gave_up: false });
         drop(live);
 
         let id = call.id.clone();
@@ -467,6 +520,7 @@ impl Inner {
             media.cancel();
         }
         let mut call = live.call;
+        call.listening = false;
         call.state = State::Ended;
         call.ended = Some(now_ms());
         call.outcome = Some(outcome);
@@ -522,6 +576,9 @@ impl Inner {
         if let Some(error) = &call.error {
             text.push(self.t("sip-item-error", &[("error", error.clone().into())]));
         }
+        if call.taken {
+            text.push(self.t("sip-item-taken", &[]));
+        }
         let lines = db::notes(&self.ctx.store, &call.id)?;
         if lines.is_empty() {
             text.push(self.t("sip-item-nothing-said", &[]));
@@ -563,6 +620,8 @@ impl Plugin for Sip {
                 call::DIAL,
                 call::ANSWER,
                 call::HANGUP,
+                call::LISTEN,
+                call::TAKE,
                 call::LIST,
                 call::READ,
                 call::NOTE,
@@ -573,7 +632,7 @@ impl Plugin for Sip {
             emits: [call::TOPIC_LINE, call::TOPIC_STATE, call::TOPIC_STARTED, call::TOPIC_ENDED]
                 .map(String::from)
                 .to_vec(),
-            streams: vec![call::STREAM_AUDIO.into()],
+            streams: vec![call::STREAM_AUDIO.into(), call::STREAM_MONITOR.into()],
             egress: Egress::Service,
             config_schema: serde_json::to_value(schemars::schema_for!(SipConfig)).unwrap_or(Value::Null),
             ..Default::default()
@@ -668,6 +727,26 @@ impl Plugin for Sip {
             move |r: Ref, _cx| {
                 let i = i.clone();
                 async move { Ok(serde_json::to_value(i.hangup(&r.call).await?)?) }
+            },
+        ))?;
+
+        let i = inner.clone();
+        ctx.provide(FnCapability::new(
+            call::LISTEN,
+            "The user starts or stops hearing a call under way on this device.",
+            move |l: Listen, _cx| {
+                let i = i.clone();
+                async move { Ok(serde_json::to_value(i.listen(call::LISTEN, &l.call, l.on, false).await?)?) }
+            },
+        ))?;
+
+        let i = inner.clone();
+        ctx.provide(FnCapability::new(
+            call::TAKE,
+            "The user takes over a call under way: they talk, the assistant's voice leaves the call.",
+            move |r: Ref, _cx| {
+                let i = i.clone();
+                async move { Ok(serde_json::to_value(i.listen(call::TAKE, &r.call, true, true).await?)?) }
             },
         ))?;
 

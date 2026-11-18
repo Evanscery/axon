@@ -259,6 +259,7 @@ impl Inner {
     ) -> (bool, String) {
         let mut ready = false;
         let mut started = self.ctx.subscribe(call::TOPIC_STARTED);
+        let mut states = self.ctx.subscribe(call::TOPIC_STATE);
         let mut deltas = self.ctx.subscribe(models::TOPIC_DELTA);
         let (answers_tx, mut answers) = mpsc::unbounded_channel::<Answer>();
         let mut live: Option<Live> = None;
@@ -334,6 +335,19 @@ impl Inner {
                         }
                         // Another voice took it, or it is already over.
                         None => Ok(()),
+                    }
+                }
+                event = states.recv() => {
+                    let Some(event) = event else { return (ready, "the app is stopping".into()) };
+                    let call = serde_json::from_value::<Call>(event.payload.clone()).ok();
+                    // The user took the call over: the voice leaves it, without hanging up.
+                    match (&live, call) {
+                        (Some(l), Some(call)) if call.taken && call.id == l.call.id => {
+                            live = None;
+                            forget(&mut asks);
+                            wire::write_json(&mut w, &ToVoice::Stop).await
+                        }
+                        _ => Ok(()),
                     }
                 }
                 event = deltas.recv() => {

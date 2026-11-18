@@ -1,0 +1,25 @@
+[package]
+name = "axon-audio-device"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "The user's speaker and microphone: plays a call the user listens in on, and sends their voice once they take it over"
+
+[dependencies]
+axon-kernel.workspace = true
+axon-contracts.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+schemars.workspace = true
+tokio = { workspace = true, features = ["sync", "rt", "time"] }
+tracing.workspace = true
+# Its resampler: telephone sound (8 kHz) to and from what the device runs at.
+audio-codec = { version = "0.4", default-features = false, features = ["std"] }
+
+# Sound devices where this plugin plays calls itself. Android's are call-android's (echo
+# cancelling, call routing); on Linux there is no build of the app.
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+cpal = "0.18"
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
