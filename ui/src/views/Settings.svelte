@@ -6,6 +6,7 @@
   import Setup from "./Setup.svelte";
   import MailAccounts from "./MailAccounts.svelte";
   import McpServers from "./McpServers.svelte";
+  import Scripts from "./Scripts.svelte";
   import Memory from "./Memory.svelte";
   import Skills from "./Skills.svelte";
   import Evolution from "./Evolution.svelte";
@@ -100,6 +101,14 @@
       <h2>{t("settings-tools")}</h2>
       <p class="small muted">{t("settings-tools-note")}</p>
       <McpServers />
+    </section>
+  {/if}
+
+  {#if app.advanced && plugin("scripts")}
+    <section class="group">
+      <h2>{t("settings-scripts")}</h2>
+      <p class="small muted">{t("settings-scripts-note")}</p>
+      <Scripts />
     </section>
   {/if}
 

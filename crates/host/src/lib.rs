@@ -299,6 +299,7 @@ fn kernel(store: axon_kernel::Store, secrets: Arc<dyn SecretStore>, settings: Ar
         .plugin(axon_audio_device::AudioDevice::default)
         .plugin(axon_notify_push::NotifyNtfy::default)
         .plugin(axon_notify_push::NotifyTelegram::default)
+        .plugin(axon_script_host::ScriptHost::default)
         .plugin(axon_mcp_client::McpClient::default);
     builder.build()
 }

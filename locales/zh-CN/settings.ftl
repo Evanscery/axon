@@ -304,6 +304,14 @@ cfg-notify-telegram-least-note = 只推送至少这么紧急的通知。
 cfg-notify-telegram-api = Bot API 地址
 cfg-notify-telegram-api-note = Telegram Bot API 的地址。
 
+## script-host
+cfg-script-host-scripts = 脚本
+cfg-script-host-memory_mb = 每个脚本的内存（MB）
+cfg-script-host-seconds = 时间上限（秒）
+cfg-script-host-scripts-note = 脚本，按名称（字母、数字、_ 和 -）。在“脚本”一栏编辑更方便。
+cfg-script-host-memory_mb-note = 一个脚本最多能用的内存（MB）。
+cfg-script-host-seconds-note = 一次工具调用或一个事件最长能用的时间（秒）。
+
 ## audio-device
 cfg-audio-device-input = 麦克风
 cfg-audio-device-output = 扬声器
@@ -337,6 +345,7 @@ part-reflect = 反思
 part-sip = 电话线路
 part-call-pipecat = 通话语音
 part-audio-device = 声音设备
+part-script-host = 脚本
 part-notify-ntfy = 推送到手机（ntfy）
 part-notify-telegram = 推送到手机（Telegram）
 part-mcp-client = 连接的工具
