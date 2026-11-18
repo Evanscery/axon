@@ -13,6 +13,7 @@ pub mod audio;
 pub mod auth;
 pub mod call;
 pub mod config;
+pub mod external;
 pub mod context;
 pub mod item;
 pub mod judge;

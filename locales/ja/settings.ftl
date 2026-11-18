@@ -312,6 +312,14 @@ cfg-script-host-scripts-note = 名前（英数字、_、-）ごとのスクリ�
 cfg-script-host-memory_mb-note = 1 つのスクリプトが使えるメモリ（MB）。
 cfg-script-host-seconds-note = 1 回のツール呼び出しやイベントにかけられる最長の時間（秒）。
 
+## external-agent
+cfg-external-agent-agents = エージェント
+cfg-external-agent-agents-note = 名前ごとの外部エージェント：プログラム、引数、フォルダー、許可。
+cfg-external-agent-minutes = 1 つのタスクの制限時間（分）
+cfg-external-agent-minutes-note = 過ぎるとタスクは取り消されます。
+cfg-external-agent-idle_minutes = 使われないときに閉じるまで（分）
+cfg-external-agent-idle_minutes-note = この間タスクがなければプログラムを閉じ、そのセッションも終わります。
+
 ## sync
 cfg-sync-storage = ストレージ
 cfg-sync-storage-note = 保管庫の場所。
@@ -364,6 +372,7 @@ part-sip = 電話回線
 part-call-pipecat = 通話の音声
 part-audio-device = 音声デバイス
 part-sync = ほかのデバイス
+part-external-agent = 外部エージェント
 part-script-host = スクリプト
 part-notify-ntfy = スマートフォンへ通知（ntfy）
 part-notify-telegram = スマートフォンへ通知（Telegram）

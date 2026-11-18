@@ -138,3 +138,9 @@ name = "sync"
 [[entry]]
 id = "mcp"
 name = "mcp-client"
+
+# Outside agents (Claude Code, Codex, Gemini CLI …) the assistant hands tasks to: none
+# until one is added in the settings; desktops only.
+[[entry]]
+id = "external"
+name = "external-agent"

@@ -1,0 +1,26 @@
+[package]
+name = "axon-external-agent"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Outside agents that speak ACP (Claude Code, Gemini CLI, Codex, goose, dsh) as tools the assistant hands tasks to; desktops only"
+
+[dependencies]
+axon-kernel.workspace = true
+axon-contracts.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+schemars.workspace = true
+# ACP is JSON-RPC over the program's stdio, spoken here directly (src/acp.rs): the
+# official crate would bring a second async runtime and turn on serde_json's
+# preserve_order for the whole app.
+tokio = { workspace = true, features = ["sync", "rt", "time", "process", "io-util", "macros"] }
+tracing.workspace = true
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
+
+# The test binary is also the fake agent it starts (`--fake-acp`).
+[[test]]
+name = "external"
+harness = false

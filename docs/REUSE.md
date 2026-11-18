@@ -45,5 +45,6 @@ Code that already exists in the other projects on this machine. Look here (or ru
 - tokio-tungstenite 0.29 (MIT), rmp-serde 1.3 (MIT) — WebSockets and MessagePack for Soniox and Fish Audio in the native engine.
 - oauth2 5.0 (MIT OR Apache-2.0) — signing in to mail accounts in the browser (PKCE), in `mail-imap`.
 - chacha20poly1305 0.10, argon2 0.5, hkdf 0.12 (MIT OR Apache-2.0) — the sync vault's encryption, as NKNote has it; dav-server 0.12 (Apache-2.0) only in the sync plugin's tests.
+- ACP (Agent Client Protocol, Apache-2.0) spoken directly in `plugins/external-agent/src/acp.rs` (JSON-RPC lines over stdio, the client methods a task needs). Not the `agent-client-protocol` crate: it brings its own async runtime (async-io, async-process) and turns on serde_json's `preserve_order` for the whole workspace.
 - rquickjs 0.14 (MIT) with QuickJS-ng (MIT) — the JavaScript runtime of `script-host`, without its standard library (no file or network access).
 - llama-cpp-4 0.12.0 (MIT OR Apache-2.0) with llama.cpp (MIT) — models inside the app; a patched copy in third_party/ (see its README).
