@@ -145,7 +145,7 @@ pub fn save_draft(store: &Store, d: &Stored) -> Result<()> {
     let text = serde_json::to_string(&d.draft)?;
     store.with(|c| {
         c.execute(
-            "INSERT INTO mail_imap_drafts (id, ts, draft, in_reply_to, refs) VALUES (?1, ?2, ?3, ?4, ?5)",
+            "INSERT OR REPLACE INTO mail_imap_drafts (id, ts, draft, in_reply_to, refs) VALUES (?1, ?2, ?3, ?4, ?5)",
             params![d.draft.id, d.draft.ts, text, d.in_reply_to, d.refs],
         )?;
         Ok(())

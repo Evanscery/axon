@@ -424,6 +424,13 @@ async fn a_model_run_may_draft_but_not_send() {
     let err = k.invoke(mail::DRAFT, json!({ "body": "to nobody" }), "agent:wake:r2").await.unwrap_err();
     assert!(matches!(err, Error::InvalidArgs { .. }), "{err}");
 
+    // The user rewrites it before sending: same draft, new text.
+    let e: Draft = call(&k, mail::DRAFT, json!({ "draft": d.id, "subject": "Hello", "body": "hi there" }), "ui").await;
+    assert_eq!((e.id.as_str(), e.to.as_slice(), e.subject.as_str(), e.body.as_str(), e.by.as_str()), (d.id.as_str(), d.to.as_slice(), "Hello", "hi there", "ui"));
+    assert_eq!(call::<Vec<Draft>>(&k, mail::DRAFTS, json!({}), "ui").await, vec![e]);
+    let err = k.invoke(mail::DRAFT, json!({ "draft": "dnone", "body": "x" }), "ui").await.unwrap_err();
+    assert!(matches!(err, Error::InvalidArgs { .. }), "{err}");
+
     let gone: Value = call(&k, mail::DISCARD, json!({ "draft": d.id }), "ui").await;
     assert_eq!(gone["discarded"], true);
     let again: Value = call(&k, mail::DISCARD, json!({ "draft": d.id }), "ui").await;
