@@ -304,6 +304,14 @@ cfg-notify-telegram-least-note = この緊急度以上の通知だけを送り�
 cfg-notify-telegram-api = Bot API のアドレス
 cfg-notify-telegram-api-note = Telegram Bot API のアドレス。
 
+## script-host
+cfg-script-host-scripts = スクリプト
+cfg-script-host-memory_mb = スクリプトごとのメモリ（MB）
+cfg-script-host-seconds = 時間の上限（秒）
+cfg-script-host-scripts-note = 名前（英数字、_、-）ごとのスクリプト。「スクリプト」の欄で編集するほうが簡単です。
+cfg-script-host-memory_mb-note = 1 つのスクリプトが使えるメモリ（MB）。
+cfg-script-host-seconds-note = 1 回のツール呼び出しやイベントにかけられる最長の時間（秒）。
+
 ## audio-device
 cfg-audio-device-input = マイク
 cfg-audio-device-output = スピーカー
@@ -337,6 +345,7 @@ part-reflect = 振り返り
 part-sip = 電話回線
 part-call-pipecat = 通話の音声
 part-audio-device = 音声デバイス
+part-script-host = スクリプト
 part-notify-ntfy = スマートフォンへ通知（ntfy）
 part-notify-telegram = スマートフォンへ通知（Telegram）
 part-mcp-client = 接続したツール

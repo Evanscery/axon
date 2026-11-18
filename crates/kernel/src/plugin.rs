@@ -63,7 +63,7 @@ pub enum Runtime {
     Mcp,
     /// Its own process, speaking the bus envelope over stdio (Windows).
     Sidecar,
-    /// Reserved: a script in an embedded runtime.
+    /// Runs scripts in an embedded runtime (`script-host`), as capabilities of its own.
     Script,
     /// Reserved: an outside agent attached over ACP.
     ExternalAgent,

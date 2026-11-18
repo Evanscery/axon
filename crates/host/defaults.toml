@@ -124,6 +124,11 @@ name = "notify-ntfy"
 id = "telegram"
 name = "notify-telegram"
 
+# Scripts the user writes: none until one is added in the settings.
+[[entry]]
+id = "scripts"
+name = "script-host"
+
 # Tools of MCP servers: none until the user adds a server in the settings.
 [[entry]]
 id = "mcp"

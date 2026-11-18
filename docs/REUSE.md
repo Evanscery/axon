@@ -43,4 +43,6 @@ Code that already exists in the other projects on this machine. Look here (or ru
 - rmcp 3.10 (Apache-2.0) — the official Rust SDK of MCP; client side in `mcp-client`, its server side only in that plugin's tests.
 - earshot 1.2 (MIT OR Apache-2.0) — voice activity detection in pure Rust, for call-pipecat's native engine.
 - tokio-tungstenite 0.29 (MIT), rmp-serde 1.3 (MIT) — WebSockets and MessagePack for Soniox and Fish Audio in the native engine.
+- oauth2 5.0 (MIT OR Apache-2.0) — signing in to mail accounts in the browser (PKCE), in `mail-imap`.
+- rquickjs 0.14 (MIT) with QuickJS-ng (MIT) — the JavaScript runtime of `script-host`, without its standard library (no file or network access).
 - llama-cpp-4 0.12.0 (MIT OR Apache-2.0) with llama.cpp (MIT) — models inside the app; a patched copy in third_party/ (see its README).

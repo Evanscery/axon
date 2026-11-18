@@ -177,6 +177,11 @@ cfg-notify-telegram-chat = Chat
 cfg-notify-telegram-least = From urgency
 cfg-notify-telegram-api = Bot API address
 
+## script-host
+cfg-script-host-scripts = Scripts
+cfg-script-host-memory_mb = Memory per script (MB)
+cfg-script-host-seconds = Time limit (seconds)
+
 ## audio-device
 cfg-audio-device-input = Microphone
 cfg-audio-device-output = Speaker
@@ -205,6 +210,7 @@ part-reflect = Reflection
 part-sip = Phone line
 part-call-pipecat = Call voice
 part-audio-device = Sound devices
+part-script-host = Scripts
 part-notify-ntfy = Push to phone (ntfy)
 part-notify-telegram = Push to phone (Telegram)
 part-mcp-client = Connected tools

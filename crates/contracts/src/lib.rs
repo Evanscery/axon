@@ -23,6 +23,7 @@ pub mod memory;
 pub mod models;
 pub mod notify;
 pub mod push;
+pub mod script;
 pub mod reflect;
 pub mod schedule;
 pub mod skills;

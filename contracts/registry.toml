@@ -132,8 +132,8 @@ note = "multi-device sync over dumb storage: reuse NKNote crates/core/src/sync.r
 
 [[plugin]]
 name = "script-host"
-status = "reserved"
-note = "plugins written as scripts in an embedded runtime"
+status = "implemented"
+note = "plugins written as scripts: JavaScript in an embedded QuickJS (rquickjs), one runtime per script with a memory and a time limit; tools become script.<script>.<tool>, handlers follow topics, axon.call reaches only the capabilities the script's settings allow"
 
 [[plugin]]
 name = "external-agent"
@@ -754,6 +754,18 @@ id = "mcp.*"
 owner = "mcp-client"
 status = "implemented"
 note = "family: one capability mcp.<server>.<tool> per tool of a reachable MCP server, registered and withdrawn while running"
+
+[[capability]]
+id = "script.*"
+owner = "script-host"
+status = "implemented"
+note = "family: one capability script.<script>.<tool> per tool a loaded script declares (axon.tool)"
+
+[[capability]]
+id = "scripts.list"
+owner = "script-host"
+status = "implemented"
+note = "{} -> Vec<Script{script, state, error, tools, events}>"
 
 [[capability]]
 id = "mcpc.servers"

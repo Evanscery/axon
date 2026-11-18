@@ -259,6 +259,23 @@ calls-line-auth_failed = The phone service refused the user name or password.
 calls-voice-none = Nothing on this device can speak in a call yet.
 calls-settings = Phone settings
 settings-phone = Phone
+settings-scripts = Scripts
+settings-scripts-note = JavaScript you write that gives the assistant tools or acts on events. A script reaches only what you let it call, and has no file or network access of its own.
+scripts-none = No scripts yet.
+scripts-add = Add a script
+scripts-name = Name
+scripts-source = Code
+scripts-allow = May call
+scripts-allow-note = What the script may use through axon.call, separated by spaces: names like notify.send, or groups like memory.*. Empty: nothing.
+scripts-state-ready = { $tools ->
+    [one] 1 tool
+   *[other] { $tools } tools
+}, { $events ->
+    [one] 1 event
+   *[other] { $events } events
+}
+scripts-state-off = Off
+scripts-state-failed = Did not load
 settings-push = Notifications on your phone
 settings-push-note = When Axon runs on a computer you are away from, its notifications can also reach your phone.
 push-none = Not set up.
