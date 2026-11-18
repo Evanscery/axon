@@ -51,6 +51,24 @@ class AxonService : Service() {
       }
     }
 
+    /**
+     * What the service is doing besides its usual work: a call the user hears (shown to
+     * Android as the app's own), with the microphone once they took it over. Android lets
+     * the app keep the microphone in the background only when the service says so.
+     */
+    fun calling(phone: Boolean, microphone: Boolean) {
+      val service = live ?: return
+      if (Build.VERSION.SDK_INT < 30) return
+      var types = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
+      if (microphone) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+      if (phone) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL
+      try {
+        if (types == 0) service.startForeground(ID, Axon.status()) else service.startForeground(ID, Axon.status(), types)
+      } catch (e: Exception) {
+        Log.w("Axon", "the service did not take on the call", e)
+      }
+    }
+
     /** Shows the permanent notification again, after its text changed. */
     fun refresh() {
       val service = live ?: return

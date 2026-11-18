@@ -3,13 +3,13 @@
 //! * the line (`sip`) registers the user's phone account, rings, connects and hangs up.
 //!   It owns every `call.*` name, keeps the record of each call, and turns a connected
 //!   call into a stream of audio frames;
-//! * a voice (`call-pipecat` on Windows, `call-android`) takes the stream and does the
-//!   talking: it hears, asks the model of the role `call`, and speaks. It reports what was
-//!   said with `call.note` and says whether it can take calls with `call.voice`.
+//! * a voice (`call-pipecat`) takes the stream and does the talking: it hears, asks the
+//!   model of the role `call`, and speaks. It reports what was said with `call.note` and
+//!   says whether it can take calls with `call.voice`.
 //!
 //! The user can listen in on a connected call and take it over: the line then opens a
-//! second stream, [`STREAM_MONITOR`], which a device plugin (`audio-device` on desktops,
-//! `call-android`) plays and, once the call is taken, feeds with the microphone.
+//! second stream, [`STREAM_MONITOR`], which `audio-device` plays and, once the call is
+//! taken, feeds with the microphone.
 //!
 //! A call the model asks for waits for the user's confirmation, the way a mail draft
 //! does: `call.place` records it, `call.dial` makes it.

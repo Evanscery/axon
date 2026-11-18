@@ -2,12 +2,13 @@
 //! that made it, so each speaker and microphone lives on a thread of its own until the
 //! plugin drops its handle.
 
-use crate::sound::{In, Out, Sound};
+use crate::sound::{Failure, In, Out, Sound};
+use axon_contracts::call::Call;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{Device, FromSample, Sample, SampleFormat, SizedSample, Stream, StreamConfig};
 use std::collections::VecDeque;
 use std::sync::{mpsc as std_mpsc, Arc, Mutex};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 
 pub struct Cpal;
 
@@ -53,11 +54,17 @@ fn on_own_thread<T: Send + 'static>(
     Ok((made, Box::new(stop_tx)))
 }
 
-fn speaker<T>(device: &Device, config: StreamConfig, ring: Arc<Mutex<VecDeque<i16>>>) -> Result<Stream, String>
+fn speaker<T>(
+    device: &Device,
+    config: StreamConfig,
+    ring: Arc<Mutex<VecDeque<i16>>>,
+    ended: oneshot::Sender<String>,
+) -> Result<Stream, String>
 where
     T: SizedSample + FromSample<i16>,
 {
     let channels = usize::from(config.channels.max(1));
+    let mut ended = Some(ended);
     device
         .build_output_stream(
             config,
@@ -68,7 +75,12 @@ where
                     frame.fill(sample);
                 }
             },
-            |e| tracing::warn!("speaker: {e}"),
+            move |e| {
+                tracing::warn!("speaker: {e}");
+                if let Some(ended) = ended.take() {
+                    let _ = ended.send(e.to_string());
+                }
+            },
             None,
         )
         .map_err(|e| e.to_string())
@@ -95,8 +107,9 @@ where
 }
 
 impl Sound for Cpal {
-    fn output(&self, name: &str) -> Result<Out, String> {
+    fn output(&self, name: &str, _: &Call) -> Result<Out, Failure> {
         let ring = Arc::new(Mutex::new(VecDeque::new()));
+        let (ended_tx, ended) = oneshot::channel();
         let (r, name) = (ring.clone(), name.to_string());
         let (rate, keep) = on_own_thread("speaker", move || {
             let host = cpal::default_host();
@@ -105,19 +118,19 @@ impl Sound for Cpal {
             let supported = device.default_output_config().map_err(|e| e.to_string())?;
             let config = supported.config();
             let stream = match supported.sample_format() {
-                SampleFormat::F32 => speaker::<f32>(&device, config, r),
-                SampleFormat::I16 => speaker::<i16>(&device, config, r),
-                SampleFormat::I32 => speaker::<i32>(&device, config, r),
-                SampleFormat::U16 => speaker::<u16>(&device, config, r),
+                SampleFormat::F32 => speaker::<f32>(&device, config, r, ended_tx),
+                SampleFormat::I16 => speaker::<i16>(&device, config, r, ended_tx),
+                SampleFormat::I32 => speaker::<i32>(&device, config, r, ended_tx),
+                SampleFormat::U16 => speaker::<u16>(&device, config, r, ended_tx),
                 other => Err(format!("the speaker wants {other} samples")),
             }?;
             stream.play().map_err(|e| e.to_string())?;
             Ok((stream, supported.sample_rate()))
         })?;
-        Ok(Out { rate, ring, keep })
+        Ok(Out { rate, ring, ended, keep })
     }
 
-    fn input(&self, name: &str) -> Result<In, String> {
+    fn input(&self, name: &str) -> Result<In, Failure> {
         let (tx, rx) = mpsc::channel(64);
         let name = name.to_string();
         let (rate, keep) = on_own_thread("microphone", move || {

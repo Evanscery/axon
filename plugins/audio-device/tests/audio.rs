@@ -1,7 +1,7 @@
 //! The plugin against a stand-in line and a stand-in sound system: a speaker and a
 //! microphone at 16 kHz the test reads and speaks into. No real device is touched.
 
-use axon_audio_device::sound::{In, Out, Sound};
+use axon_audio_device::sound::{Failure, In, Out, Sound};
 use axon_audio_device::AudioDevice;
 use axon_contracts::audio::{self, AudioState};
 use axon_contracts::call::{self, Call, State};
@@ -11,7 +11,7 @@ use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 
 const RATE: u32 = 16000;
 
@@ -30,24 +30,31 @@ struct Fake {
     mics: Arc<AtomicUsize>,
     speakers_opened: AtomicUsize,
     played: Mutex<Option<Arc<Mutex<VecDeque<i16>>>>>,
+    /// Ends the open speaker, as the system's call screen does.
+    hang_up: Mutex<Option<oneshot::Sender<String>>>,
     mic: Mutex<Option<mpsc::Sender<Vec<i16>>>>,
     broken: AtomicBool,
 }
 
 impl Sound for Fake {
-    fn output(&self, name: &str) -> Result<Out, String> {
-        assert_eq!(name, "Headset");
+    fn output(&self, name: &str, call: &Call) -> Result<Out, Failure> {
+        assert_eq!((name, call.id.as_str()), ("Headset", "c1"));
         if self.broken.load(Ordering::SeqCst) {
-            return Err("device in use".into());
+            return Err(Failure::Other("device in use".into()));
         }
+        let (hang_up, ended) = oneshot::channel();
+        *self.hang_up.lock().unwrap() = Some(hang_up);
         self.speakers.fetch_add(1, Ordering::SeqCst);
         self.speakers_opened.fetch_add(1, Ordering::SeqCst);
         let ring = Arc::new(Mutex::new(VecDeque::new()));
         *self.played.lock().unwrap() = Some(ring.clone());
-        Ok(Out { rate: RATE, ring, keep: Box::new(Open(self.speakers.clone())) })
+        Ok(Out { rate: RATE, ring, ended, keep: Box::new(Open(self.speakers.clone())) })
     }
 
-    fn input(&self, _: &str) -> Result<In, String> {
+    fn input(&self, _: &str) -> Result<In, Failure> {
+        if self.broken.load(Ordering::SeqCst) {
+            return Err(Failure::Permission);
+        }
         self.mics.fetch_add(1, Ordering::SeqCst);
         let (tx, rx) = mpsc::channel(64);
         *self.mic.lock().unwrap() = Some(tx);
@@ -187,9 +194,14 @@ async fn a_call_is_played_and_the_microphone_is_opened_only_once_it_is_taken() {
     // The line lets go: both devices close. Listening again opens the speaker again.
     drop(end);
     until("the devices close", || fake.speakers.load(Ordering::SeqCst) == 0 && fake.mics.load(Ordering::SeqCst) == 0).await;
-    let end = line.listen();
+    let mut end = line.listen();
     until("the speaker is open again", || fake.speakers_opened.load(Ordering::SeqCst) == 2).await;
-    drop(end);
+
+    // The speaker ends by itself (the call screen's red button): the plugin lets go.
+    let _ = fake.hang_up.lock().unwrap().take().unwrap().send("ended on the call screen".into());
+    let gone = tokio::time::timeout(Duration::from_secs(5), async { while end.rx.recv().await.is_some() {} }).await;
+    assert!(gone.is_ok(), "the line sees nobody listening");
+    until("the speaker closes", || fake.speakers.load(Ordering::SeqCst) == 0).await;
 
     // A speaker that cannot be opened: the plugin lets go of the sound and says why.
     fake.broken.store(true, Ordering::SeqCst);
@@ -198,5 +210,22 @@ async fn a_call_is_played_and_the_microphone_is_opened_only_once_it_is_taken() {
     assert!(gone.is_ok(), "the line sees nobody listening");
     let state: AudioState = serde_json::from_value(k.invoke(audio::STATE, serde_json::json!({}), "ui").await.unwrap()).unwrap();
     assert_eq!(state.error.as_deref(), Some("The speaker could not be used: device in use"));
+
+    // A microphone the user has not allowed: they are told to allow it.
+    fake.broken.store(false, Ordering::SeqCst);
+    let _end = line.listen();
+    until("the speaker is open", || fake.speakers.load(Ordering::SeqCst) == 1).await;
+    fake.broken.store(true, Ordering::SeqCst);
+    line.show(a_call(true, true));
+    let mut said = None;
+    for _ in 0..300 {
+        let state: AudioState = serde_json::from_value(k.invoke(audio::STATE, serde_json::json!({}), "ui").await.unwrap()).unwrap();
+        said = state.error;
+        if said.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(said.as_deref(), Some("Allow Axon to use the microphone, then take the call over again."));
     k.stop().await;
 }

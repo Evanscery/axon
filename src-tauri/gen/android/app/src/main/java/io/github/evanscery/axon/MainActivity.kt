@@ -7,6 +7,27 @@ import android.os.Bundle
 import androidx.activity.enableEdgeToEdge
 
 class MainActivity : TauriActivity() {
+  override fun onResume() {
+    super.onResume()
+    shown = this
+  }
+
+  override fun onPause() {
+    if (shown === this) shown = null
+    super.onPause()
+  }
+
+  companion object {
+    @Volatile
+    private var shown: MainActivity? = null
+
+    /** Asks the user for a permission, when the window is in front. */
+    fun ask(permission: String) {
+      val activity = shown ?: return
+      activity.runOnUiThread { activity.requestPermissions(arrayOf(permission), 2) }
+    }
+  }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     // The assistant first: the window only looks at it.
     Axon.start(this)

@@ -184,6 +184,28 @@ object Axon {
     manager().notify(next.incrementAndGet(), notification)
   }
 
+  /** Called by the assistant: plays a call to the user; the speaker's rate, or -1. incoming: 1 or 0. */
+  @Keep
+  fun speakerOn(title: String, number: String, incoming: Int): Int = CallAudio.speakerOn(app, title, number, incoming == 1)
+
+  /** Called by the assistant: sound for the speaker; blocks until it is taken. -1: the call ended on the system's side. */
+  @Keep
+  fun play(samples: ShortArray, count: Int): Int = CallAudio.play(samples, count)
+
+  @Keep
+  fun speakerOff() = CallAudio.speakerOff(app)
+
+  /** Called by the assistant: the microphone's rate; -2 without the user's permission (they are asked), -1. */
+  @Keep
+  fun micOn(): Int = CallAudio.micOn(app)
+
+  /** Called by the assistant: fills `samples` from the microphone; how many, or -1. */
+  @Keep
+  fun record(samples: ShortArray): Int = CallAudio.record(samples)
+
+  @Keep
+  fun micOff() = CallAudio.micOff(app)
+
   /** Called by the assistant: whether the system lets the app work while the phone sleeps. */
   @Keep
   fun unrestricted(): Boolean {
