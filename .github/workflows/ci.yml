@@ -105,6 +105,9 @@ jobs:
     env:
       CFLAGS_x86_64_pc_windows_msvc: /arch:AVX2
       CXXFLAGS_x86_64_pc_windows_msvc: /arch:AVX2
+      # The runner's MSVC STL may be newer than the clang bindgen uses; the STL lets an
+      # older clang through with this.
+      BINDGEN_EXTRA_CLANG_ARGS_x86_64_pc_windows_msvc: -D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
