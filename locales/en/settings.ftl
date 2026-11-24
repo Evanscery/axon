@@ -25,6 +25,7 @@ cfg-judge-backend = Judge
 cfg-judge-backend-note = What answers "does this need you now": `jev`, `model` (a role of the model gateway) or `local` (a model inside the app).
 cfg-judge-base_url = Address
 cfg-judge-location = Location
+cfg-judge-mine = My own server
 cfg-judge-model = Model
 cfg-judge-questions_per_request = Questions per request
 cfg-judge-retries = Retries

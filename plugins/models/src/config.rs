@@ -82,8 +82,12 @@ pub struct Provider {
     #[serde(skip_serializing)]
     pub api_key: Secret,
     /// Decides whether this provider may be used in the self-hosted and on-device
-    /// privacy modes.
+    /// privacy modes. `self-hosted` holds only for an address on this computer or the
+    /// local network, unless `mine` says the server on the internet is the user's own.
     pub location: Location,
+    /// The user runs this server themselves, though its address is on the internet.
+    #[schemars(extend("x-level" = "advanced"))]
+    pub mine: bool,
     /// Extra HTTP headers.
     #[schemars(extend("x-level" = "advanced"))]
     pub headers: BTreeMap<String, String>,
@@ -92,10 +96,42 @@ pub struct Provider {
 impl Provider {
     /// How far a request to this provider travels.
     pub fn egress(&self) -> Egress {
-        match self.protocol {
-            Protocol::Local => Egress::None,
+        match (self.protocol, self.location) {
+            (Protocol::Local, _) => Egress::None,
+            // Calling a server "my own" does not make an outside service one.
+            (_, Location::SelfHosted) if !self.mine && !Egress::nearby(&self.base_url) => Egress::ThirdParty,
             _ => self.location.egress(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_address_on_the_internet_is_not_nearby() {
+        let nearby = Egress::nearby;
+        for near in [
+            "http://127.0.0.1:11434/v1", "http://localhost:8080/v1", "http://192.168.1.5:8080/v1", "http://10.0.0.2/v1",
+            "http://172.20.1.1/v1", "http://100.101.2.3:11434/v1", "http://[::1]:8080/v1", "http://[fd12::1]/v1",
+            "http://nas.local:11434/v1", "http://box.tail1234.ts.net/v1", "http://gpu:8000/v1", "http://u:p@10.1.1.1:80/v1",
+        ] {
+            assert!(nearby(near), "{near}");
+        }
+        for far in [
+            "https://api.openai.com/v1", "https://ds.invalid/v1", "http://8.8.8.8/v1", "https://[2001:db8::1]/v1",
+            "https://my-vps.example.com:8443/v1", "http://172.32.0.1/v1", "",
+        ] {
+            assert!(!nearby(far), "{far}");
+        }
+        let mut p = Provider { protocol: Protocol::Openai, base_url: "https://api.openai.com/v1".into(), location: Location::SelfHosted, ..Default::default() };
+        assert_eq!(p.egress(), Egress::ThirdParty);
+        p.mine = true;
+        assert_eq!(p.egress(), Egress::UserEndpoint);
+        p.base_url = "http://127.0.0.1:11434/v1".into();
+        p.mine = false;
+        assert_eq!(p.egress(), Egress::UserEndpoint);
     }
 }
 
