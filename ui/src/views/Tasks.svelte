@@ -37,7 +37,10 @@
   function rhythm(when: When): string {
     if ("at" in when) return t("tasks-once");
     if ("every" in when) return t("tasks-every", { n: when.every });
-    if ("cron" in when) return t("tasks-cron", { cron: when.cron });
+    if ("cron" in when) {
+      const known = PATTERNS.find(([, cron]) => cron === when.cron);
+      return known ? t(`tasks-pattern-${known[0]}`) : t("tasks-cron", { cron: when.cron });
+    }
     return "";
   }
 
