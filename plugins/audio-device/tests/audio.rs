@@ -217,11 +217,13 @@ async fn a_call_is_played_and_the_microphone_is_opened_only_once_it_is_taken() {
     until("the speaker is open", || fake.speakers.load(Ordering::SeqCst) == 1).await;
     fake.broken.store(true, Ordering::SeqCst);
     line.show(a_call(true, true));
+    // The speaker counts as open a moment before the last call's error is cleared: wait
+    // for the microphone's.
     let mut said = None;
     for _ in 0..300 {
         let state: AudioState = serde_json::from_value(k.invoke(audio::STATE, serde_json::json!({}), "ui").await.unwrap()).unwrap();
         said = state.error;
-        if said.is_some() {
+        if said.as_deref().is_some_and(|s| !s.starts_with("The speaker")) {
             break;
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
