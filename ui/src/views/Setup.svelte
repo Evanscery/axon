@@ -2,7 +2,7 @@
   import { onMount } from "svelte";
   import { app, apply, attempt, setup } from "../lib/app.svelte";
   import { openLink, rpc } from "../lib/host";
-  import { languages, locale, t } from "../lib/i18n.svelte";
+  import { languages, locale, t, maybe } from "../lib/i18n.svelte";
   import OnDevice from "./OnDevice.svelte";
   import ProblemNote from "./ProblemNote.svelte";
   import { check, troubleText, type Checked } from "../lib/trouble";
@@ -92,7 +92,7 @@
           <label class:on={provider === p.id}>
             <input type="radio" name="provider" value={p.id} bind:group={provider} />
             <span>{p.label || t(p.id === "device" ? "setup-device" : "setup-own")}</span>
-            <small>{p.id === "own" ? t("setup-own-note") : p.id === "device" ? t("setup-device-note") : p.main}</small>
+            <small title={p.main}>{p.id === "own" ? t("setup-own-note") : p.id === "device" ? t("setup-device-note") : (maybe(`setup-preset-${p.id}`) ?? p.main)}</small>
           </label>
         {/each}
       </div>

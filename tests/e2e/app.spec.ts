@@ -101,7 +101,7 @@ test("the language changes everywhere at once", async ({ page }) => {
 test("advanced settings show every part, and a change is kept as the user's", async ({ page }) => {
   await page.goto("/");
   await tab(page, "Settings");
-  await page.getByText("Advanced settings").click();
+  await page.getByText("Advanced settings", { exact: true }).click();
   const mcp = page.locator(`details[data-part="mcp"]`);
   await expect(mcp.locator("summary")).toContainText("Running");
   await mcp.locator("summary").click();

@@ -8,7 +8,7 @@
 
   type When = { at: string } | { cron: string } | { every: number } | { in: number };
   interface Task {
-    id: string; title: string; when: When; prompt: string; paused: boolean; by: string; next?: number; call?: unknown;
+    id: string; title: string; when: When; prompt: string; paused: boolean; by: string; next?: number; last?: number; call?: unknown;
     failed?: { ts: number; reason: string };
   }
 
@@ -130,7 +130,7 @@
             {#if task.paused}{t("tasks-paused")}{:else if task.next}{t("tasks-next", { time: time(task.next) })}{/if}
           </span>
         </div>
-        <p class="small muted">{rhythm(task.when)}{task.by !== "user" ? t("tasks-by-assistant") : ""}</p>
+        <p class="small muted">{rhythm(task.when)}{task.by !== "user" ? t("tasks-by-assistant") : ""}{#if task.last && !task.failed}{t("tasks-last", { time: time(task.last) })}{/if}</p>
         {#if task.prompt}<p class="prompt">{task.prompt}</p>{/if}
         {#if task.failed}
           <div class="failed small">
