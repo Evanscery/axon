@@ -12,8 +12,8 @@
 
 mod time;
 
-use axon_contracts::agent::{self, caller_kind, RunKind, RunRequest};
-use axon_contracts::schedule::{self, Check, Checked, Fired, Next, Task, When};
+use axon_contracts::agent::{self, caller_kind, RunEnd, RunKind, RunRequest, RunResult};
+use axon_contracts::schedule::{self, Check, Checked, Failed, Fired, Next, Task, When};
 use axon_kernel::capability::FnCapability;
 use axon_kernel::envelope::{new_id, now_ms};
 use axon_kernel::{async_trait, json, Ctx, Egress, Error, FluentValue, Manifest, Plugin, Result, Value};
@@ -159,6 +159,21 @@ impl Inner {
         })
     }
 
+    /// Keeps how a run went on its task. A one-shot task is gone by then: when it failed
+    /// it comes back paused, for the user to see and run again.
+    fn outcome(&self, task: Task, failed: Option<Failed>) -> Result<()> {
+        let id = task.id.clone().unwrap_or_default();
+        let kept = match self.stored(&id)? {
+            Some(now) => Task { failed, ..now },
+            None if failed.is_some() => Task { next: None, paused: true, failed, ..task },
+            None => return Ok(()),
+        };
+        self.save(&kept)?;
+        self.changed.notify_one();
+        self.ctx.emit(schedule::TOPIC_CHANGED, serde_json::to_value(&kept)?)?;
+        Ok(())
+    }
+
     fn remove(&self, id: &str) -> Result<bool> {
         self.ctx.store.with(|db| Ok(db.execute("DELETE FROM schedule_tasks WHERE id = ?1", [id])? > 0))
     }
@@ -235,6 +250,7 @@ impl Inner {
         };
         t.when = when;
         t.next = Some(next);
+        t.failed = None;
         t.by = if by_model { caller.to_string() } else { "user".into() };
 
         let existing = match &t.id {
@@ -334,8 +350,14 @@ impl Inner {
                     .map(|_| ()),
                 None => this.run(&task, &fired, now).await,
             };
-            if let Err(e) = outcome {
+            let failed = outcome.err().map(|e| {
                 tracing::warn!(task = %id, title = %task.title, error = %e, "scheduler: the task failed");
+                Failed { ts: (this.clock)(), reason: e.to_string() }
+            });
+            if failed.is_some() || task.failed.is_some() {
+                if let Err(e) = this.outcome(task, failed) {
+                    tracing::warn!(task = %id, "scheduler: keeping how the task went: {e}");
+                }
             }
         });
         let mut running = self.running.lock().unwrap();
@@ -356,7 +378,12 @@ impl Inner {
         input.push_str("\n\n");
         input.push_str(task.prompt.trim());
         let request = RunRequest { kind: RunKind::Schedule, input, ..Default::default() };
-        self.ctx.invoke(agent::RUN, serde_json::to_value(request)?).await.map(|_| ())
+        let out: RunResult = serde_json::from_value(self.ctx.invoke(agent::RUN, serde_json::to_value(request)?).await?)?;
+        match out.end {
+            // The run said why; a run cut short still did part of it.
+            RunEnd::Error => Err(Error::plugin(out.error.unwrap_or_else(|| "the run failed".into()))),
+            _ => Ok(()),
+        }
     }
 }
 
@@ -367,7 +394,7 @@ impl Plugin for Scheduler {
             name: "scheduler".into(),
             version: env!("CARGO_PKG_VERSION").into(),
             provides: [schedule::ADD, schedule::REMOVE, schedule::LIST, schedule::CHECK].map(String::from).to_vec(),
-            emits: vec![schedule::TOPIC_FIRED.into(), schedule::TOPIC_NEXT.into()],
+            emits: vec![schedule::TOPIC_FIRED.into(), schedule::TOPIC_NEXT.into(), schedule::TOPIC_CHANGED.into()],
             egress: Egress::None,
             config_schema: serde_json::to_value(schemars::schema_for!(SchedulerConfig)).unwrap_or(Value::Null),
             ..Default::default()

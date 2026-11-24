@@ -13,7 +13,8 @@ mod wire;
 pub use config::{Location, ModelsConfig, Price, Protocol, Provider, RoleModel, Target};
 
 use axon_contracts::models::{
-    self, ChatRequest, ChatResponse, Delta, Message, RoleInfo, Spent, SpendQuery, Stop,
+    self, ChatRequest, ChatResponse, Check, Checked, Delta, Failing, Health, Message, RoleInfo, Spent,
+    SpendQuery, Stop, Trouble,
 };
 use axon_contracts::{local, Usage};
 use axon_kernel::capability::{CallCx, FnCapability};
@@ -21,7 +22,7 @@ use axon_kernel::envelope::{new_id, now_ms};
 use axon_kernel::{async_trait, Ctx, Egress, Error, Manifest, Plugin, Result, Value};
 use futures::StreamExt;
 use rig_core::completion::{CompletionRequest, CompletionResponse};
-use rig_core::error::ProviderError;
+use rig_core::error::{ErrorKind, ProviderError};
 use rig_core::http_client::{DynHttpClient, Exchange, HeaderMap, HttpMiddleware};
 use rig_core::operation::Completion;
 use rig_core::providers::anthropic::AnthropicConfig;
@@ -74,8 +75,10 @@ impl Plugin for Models {
         Manifest {
             name: "models".into(),
             version: env!("CARGO_PKG_VERSION").into(),
-            provides: [models::CHAT, models::ROLES, models::SPEND].map(String::from).to_vec(),
-            emits: [models::TOPIC_DELTA, models::TOPIC_SPENT].map(String::from).to_vec(),
+            provides: [models::CHAT, models::ROLES, models::SPEND, models::HEALTH, models::CHECK]
+                .map(String::from)
+                .to_vec(),
+            emits: [models::TOPIC_DELTA, models::TOPIC_SPENT, models::TOPIC_HEALTH].map(String::from).to_vec(),
             egress: Egress::ThirdParty,
             config_schema: serde_json::to_value(schemars::schema_for!(ModelsConfig))
                 .unwrap_or(Value::Null),
@@ -131,6 +134,24 @@ impl Plugin for Models {
         ))?;
         let i = inner.clone();
         ctx.provide(FnCapability::new(
+            models::HEALTH,
+            "The providers whose last call failed, and why.",
+            move |_: NoArgs, _cx| {
+                let i = i.clone();
+                async move { Ok(serde_json::to_value(Health { failing: db::failing(&i.ctx.store)? })?) }
+            },
+        ))?;
+        let i = inner.clone();
+        ctx.provide(FnCapability::new(
+            models::CHECK,
+            "Ask a role's model for one word: whether its address, key and name work.",
+            move |q: Check, cx| {
+                let i = i.clone();
+                async move { Ok(serde_json::to_value(i.check(q, &cx).await?)?) }
+            },
+        ))?;
+        let i = inner.clone();
+        ctx.provide(FnCapability::new(
             models::SPEND,
             "Tokens and cost since a point in time (default: today).",
             move |q: SpendQuery, _cx| {
@@ -163,9 +184,30 @@ struct Inner {
 
 enum Failure {
     /// Worth trying the same model again.
-    Retry(String, Option<Duration>),
+    Retry(String, Trouble, Option<Duration>),
     /// Try the next model.
-    Next(String),
+    Next(String, Trouble),
+}
+
+/// What the user can do about a provider's failure.
+fn trouble(e: &ProviderError) -> Trouble {
+    let r = e.report();
+    let code = r.code.as_deref().unwrap_or_default().to_ascii_lowercase();
+    let words = format!("{code} {}", r.message).to_ascii_lowercase();
+    let quota = ["quota", "credit", "billing", "balance", "insufficient"].iter().any(|w| words.contains(w));
+    match r.http_status {
+        Some(401 | 403) => Trouble::Key,
+        Some(402) => Trouble::Quota,
+        Some(429) if quota => Trouble::Quota,
+        Some(429) => Trouble::Busy,
+        Some(404) => Trouble::Model,
+        Some(_) => Trouble::Other,
+        None => match r.kind {
+            ErrorKind::Http | ErrorKind::Timeout | ErrorKind::Url => Trouble::Unreachable,
+            _ if quota => Trouble::Quota,
+            _ => Trouble::Other,
+        },
+    }
 }
 
 impl Inner {
@@ -253,69 +295,151 @@ impl Inner {
 
         let mut errors = Vec::new();
         for (provider, model_id) in targets {
-            let inside = self.cfg.providers.get(provider).is_some_and(|p| p.protocol == Protocol::Local);
-            let model = match inside {
-                true => None,
-                false => match self.model(provider, model_id) {
-                    Ok(m) => Some(m),
-                    Err(e) => {
-                        errors.push(format!("{provider}/{model_id}: {e}"));
-                        continue;
-                    }
+            match self.target(role, rm.temperature, provider, model_id, &req, self.cfg.retries, cx).await {
+                Ok(resp) => return Ok(resp),
+                Err((e, _)) => errors.push(format!("{provider}/{model_id}: {e}")),
+            }
+        }
+        Err(Error::plugin(format!("models: role {role} failed: {}", errors.join("; "))))
+    }
+
+    /// One word from the role's own model, without retries or fallbacks.
+    async fn check(&self, q: Check, cx: &CallCx) -> Result<Checked> {
+        let name = q.role.unwrap_or_else(|| "chat".into());
+        let (role, rm) = self
+            .cfg
+            .role(&name)
+            .ok_or_else(|| Error::Config(format!("models: no model is configured for the role {name}")))?;
+        let req = ChatRequest {
+            role: role.to_string(),
+            messages: vec![Message::user("Reply with the single word OK.")],
+            tools: Vec::new(),
+            max_tokens: Some(16),
+            temperature: None,
+            stream: false,
+            purpose: "check".into(),
+        };
+        let (provider, model) = (rm.provider.as_str(), rm.model.as_str());
+        Ok(match self.target(role, rm.temperature, provider, model, &req, 0, cx).await {
+            Ok(_) => Checked { ok: true, provider: provider.into(), model: model.into(), ..Default::default() },
+            Err((detail, trouble)) => {
+                Checked { ok: false, provider: provider.into(), model: model.into(), trouble: Some(trouble), detail }
+            }
+        })
+    }
+
+    /// Asks one model, trying again as long as the failure may pass. Its provider's health
+    /// is kept: failing with why, or well again.
+    #[allow(clippy::too_many_arguments)]
+    async fn target(
+        &self,
+        role: &str,
+        temperature: Option<f32>,
+        provider: &str,
+        model_id: &str,
+        req: &ChatRequest,
+        retries: u32,
+        cx: &CallCx,
+    ) -> std::result::Result<ChatResponse, (String, Trouble)> {
+        let outcome = self.attempt(role, temperature, provider, model_id, req, retries, cx).await;
+        let changed = match &outcome {
+            Ok(_) => db::recovered(&self.ctx.store, provider),
+            Err((detail, trouble)) => db::failed(
+                &self.ctx.store,
+                &Failing {
+                    provider: provider.into(),
+                    model: model_id.into(),
+                    trouble: *trouble,
+                    detail: detail.chars().take(600).collect(),
+                    ts: now_ms(),
                 },
-            };
-            let mut attempt = 0;
-            loop {
-                let started = now_ms();
-                let outcome = match &model {
-                    Some(model) => {
-                        let wire_req = wire::request(&req, None, rm.temperature)?;
-                        match self.call(model, wire_req, req.stream, cx).await {
-                            Ok(resp) => Ok(wire::response(&resp)?),
-                            Err(e) => Err(e),
-                        }
+            )
+            .map(|_| true),
+        };
+        match changed {
+            Ok(true) => {
+                if let Ok(failing) = db::failing(&self.ctx.store) {
+                    let _ = self.ctx.emit(models::TOPIC_HEALTH, serde_json::to_value(Health { failing }).unwrap_or(Value::Null));
+                }
+            }
+            Ok(false) => {}
+            Err(e) => tracing::warn!("models: keeping the health of {provider}: {e}"),
+        }
+        outcome
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn attempt(
+        &self,
+        role: &str,
+        temperature: Option<f32>,
+        provider: &str,
+        model_id: &str,
+        req: &ChatRequest,
+        retries: u32,
+        cx: &CallCx,
+    ) -> std::result::Result<ChatResponse, (String, Trouble)> {
+        let inside = self.cfg.providers.get(provider).is_some_and(|p| p.protocol == Protocol::Local);
+        let model = match inside {
+            true => None,
+            false => match self.model(provider, model_id) {
+                Ok(m) => Some(m),
+                Err(e @ Error::Refused(_)) => return Err((e.to_string(), Trouble::Privacy)),
+                Err(e) => return Err((e.to_string(), Trouble::Other)),
+            },
+        };
+        let mut attempt = 0;
+        loop {
+            let started = now_ms();
+            let outcome = match &model {
+                Some(model) => {
+                    let wire_req = wire::request(req, None, temperature).map_err(|e| (e.to_string(), Trouble::Other))?;
+                    match self.call(model, wire_req, req.stream, cx).await {
+                        Ok(resp) => wire::response(&resp).map_err(|e| Failure::Next(e.to_string(), Trouble::Other)),
+                        Err(e) => Err(e),
                     }
-                    None => self.inside(model_id, &req, rm.temperature, cx).await,
-                };
-                match outcome {
-                    Ok((message, stop, usage)) => {
-                        let spent = Spent {
-                            role: role.to_string(),
-                            purpose: req.purpose.clone(),
-                            provider: provider.to_string(),
-                            model: model_id.to_string(),
-                            usage,
-                            usd: self.cfg.usd(provider, model_id, usage),
-                            ms: (now_ms() - started).max(0) as u64,
-                        };
-                        db::record(&self.ctx.store, now_ms(), &spent)?;
+                }
+                None => self.inside(model_id, req, temperature, cx).await,
+            };
+            match outcome {
+                Ok((message, stop, usage)) => {
+                    let spent = Spent {
+                        role: role.to_string(),
+                        purpose: req.purpose.clone(),
+                        provider: provider.to_string(),
+                        model: model_id.to_string(),
+                        usage,
+                        usd: self.cfg.usd(provider, model_id, usage),
+                        ms: (now_ms() - started).max(0) as u64,
+                    };
+                    let recorded = db::record(&self.ctx.store, now_ms(), &spent).and_then(|_| {
                         let payload = serde_json::to_value(&spent)?;
                         match &cx.corr {
                             Some(corr) => self.ctx.emit_following(models::TOPIC_SPENT, corr, payload)?,
                             None => self.ctx.emit(models::TOPIC_SPENT, payload)?,
                         };
-                        return Ok(ChatResponse {
-                            message,
-                            stop,
-                            usage,
-                            provider: provider.to_string(),
-                            model: model_id.to_string(),
-                        });
+                        Ok(())
+                    });
+                    if let Err(e) = recorded {
+                        tracing::warn!("models: recording a call: {e}");
                     }
-                    Err(Failure::Retry(e, wait)) if attempt < self.cfg.retries => {
-                        tracing::warn!("models: {provider}/{model_id} failed, trying again: {e}");
-                        let backoff = Duration::from_millis(500 * 4u64.pow(attempt.min(4)));
-                        tokio::time::sleep(wait.unwrap_or(backoff).min(Duration::from_secs(20))).await;
-                        attempt += 1;
-                    }
-                    Err(Failure::Retry(e, _)) | Err(Failure::Next(e)) => {
-                        errors.push(format!("{provider}/{model_id}: {e}"));
-                        break;
-                    }
+                    return Ok(ChatResponse {
+                        message,
+                        stop,
+                        usage,
+                        provider: provider.to_string(),
+                        model: model_id.to_string(),
+                    });
                 }
+                Err(Failure::Retry(e, _, wait)) if attempt < retries => {
+                    tracing::warn!("models: {provider}/{model_id} failed, trying again: {e}");
+                    let backoff = Duration::from_millis(500 * 4u64.pow(attempt.min(4)));
+                    tokio::time::sleep(wait.unwrap_or(backoff).min(Duration::from_secs(20))).await;
+                    attempt += 1;
+                }
+                Err(Failure::Retry(e, t, _)) | Err(Failure::Next(e, t)) => return Err((e, t)),
             }
         }
-        Err(Error::plugin(format!("models: role {role} failed: {}", errors.join("; "))))
     }
 
     /// Asks a model that runs inside the app. What it writes is passed on as
@@ -335,7 +459,7 @@ impl Inner {
             temperature: req.temperature.or(temperature),
             stream: req.stream,
         };
-        let args = serde_json::to_value(&ask).map_err(|e| Failure::Next(e.to_string()))?;
+        let args = serde_json::to_value(&ask).map_err(|e| Failure::Next(e.to_string(), Trouble::Other))?;
         // The words of this call only: they follow an id of its own.
         let following = new_id();
         let mut words = self.ctx.subscribe(local::TOPIC_DELTA);
@@ -364,7 +488,7 @@ impl Inner {
         // The same model would fail the same way: the next one is tried.
         let reply: local::Reply = answer
             .and_then(|value| Ok(serde_json::from_value(value)?))
-            .map_err(|e| Failure::Next(e.to_string()))?;
+            .map_err(|e| Failure::Next(e.to_string(), Trouble::Other))?;
         Ok((reply.message, reply.stop, reply.usage))
     }
 
@@ -378,9 +502,9 @@ impl Inner {
         let fail = |e: ProviderError, may_retry: bool| {
             let wait = e.report().retry_after(std::time::SystemTime::now());
             if may_retry && e.is_retryable() {
-                Failure::Retry(e.to_string(), wait)
+                Failure::Retry(e.to_string(), trouble(&e), wait)
             } else {
-                Failure::Next(e.to_string())
+                Failure::Next(e.to_string(), trouble(&e))
             }
         };
         if !stream {

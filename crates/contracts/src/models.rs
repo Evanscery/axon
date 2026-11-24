@@ -13,10 +13,74 @@ pub const ROLES: &str = "models.roles";
 /// `SpendQuery` → `SpendReport`.
 pub const SPEND: &str = "models.spend";
 
+/// `{}` → `Health`: the providers whose last call failed, and why. A call that works
+/// clears its provider.
+pub const HEALTH: &str = "models.health";
+/// `Check` → `Checked`: asks one model for a word, to tell whether its address, key and
+/// name work. Costs a few tokens. Called when the user sets a model up.
+pub const CHECK: &str = "models.check";
+
 /// Payload `Delta`: a piece of the reply to a streaming request.
 pub const TOPIC_DELTA: &str = "models.delta";
 /// Payload `Spent`: one finished call, for the ledger and budgets.
 pub const TOPIC_SPENT: &str = "models.spent";
+/// Payload `Health`: a provider failed, or worked again after failing.
+pub const TOPIC_HEALTH: &str = "models.health_changed";
+
+/// Why a model could not be used, in terms the user can act on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Trouble {
+    /// The key was refused (401, 403).
+    Key,
+    /// The account has no credit or quota left (402, or a quota code).
+    Quota,
+    /// Too many requests just now (429): it passes.
+    Busy,
+    /// The service does not know this model, or the address is wrong (404).
+    Model,
+    /// The service could not be reached: no network, wrong address, time out.
+    Unreachable,
+    /// The privacy mode does not allow this provider.
+    Privacy,
+    /// The service failed in another way.
+    #[default]
+    Other,
+}
+
+/// A provider's last failure.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Failing {
+    pub provider: String,
+    pub model: String,
+    pub trouble: Trouble,
+    /// The service's own words, for the details.
+    pub detail: String,
+    pub ts: i64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Health {
+    pub failing: Vec<Failing>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Check {
+    /// The role whose model to check; `chat` when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Checked {
+    pub ok: bool,
+    pub provider: String,
+    pub model: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trouble: Option<Trouble>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub detail: String,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]

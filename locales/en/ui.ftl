@@ -36,6 +36,30 @@ briefs-original = Original
 briefs-useful = Useful
 briefs-not-useful = Not useful
 briefs-mute = Don't tell me about this
+trouble-key = The service refused the key: it may be mistyped or no longer valid.
+trouble-quota = The account has run out of credit or quota.
+trouble-busy = The service is too busy right now; it passes on its own.
+trouble-model = The service does not know this model, or the address is wrong.
+trouble-unreachable = The service cannot be reached: check the network and the address.
+trouble-privacy = The current privacy mode does not allow this service.
+trouble-other = The service failed.
+check-test = Test the connection
+check-busy = Testing the connection…
+check-ok = Connected: the model answers.
+check-failed = The test failed.
+check-fix = Fix the fields above and try again; a test costs a few tokens.
+check-anyway = Use it anyway
+details = Details
+health-title = Axon cannot use { $service }.
+health-fix = Open settings
+attention-undone = { $n ->
+    [one] A task did not get done.
+   *[other] { $n } tasks did not get done.
+}
+attention-undone-see = See tasks
+tasks-failed = Did not get done at { $time }.
+tasks-again = Try again
+tasks-minutes-note = At least 15 minutes.
 briefs-review-draft = Review the draft
 briefs-review-call = Review the call
 briefs-sent = Sent

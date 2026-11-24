@@ -1,8 +1,9 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { attempt } from "../lib/app.svelte";
-  import { call } from "../lib/host";
-  import { t } from "../lib/i18n.svelte";
+  import { app, attempt } from "../lib/app.svelte";
+  import { call, onEvent } from "../lib/host";
+  import { t, time } from "../lib/i18n.svelte";
+  import { failing, troubleText, type Failing } from "../lib/trouble";
 
   interface LevelState { level: string; pending: number; spent_today: number }
   const levels = ["quiet", "standard", "focused", "heightened"];
@@ -10,14 +11,40 @@
   let now = $state<LevelState | null>(null);
   const index = $derived(now ? levels.indexOf(now.level) : -1);
 
-  onMount(async () => {
-    now = (await attempt(() => call<LevelState>("wake.level"))) ?? null;
+  /** Model services that fail now, and tasks that did not get done: the user must know. */
+  let broken = $state<Failing[]>([]);
+  let undone = $state(0);
+  async function trouble() {
+    broken = await failing();
+    const tasks = await call<{ failed?: unknown }[]>("schedule.list").catch(() => []);
+    undone = tasks.filter((x) => x.failed).length;
+  }
+
+  onMount(() => {
+    void (async () => { now = (await attempt(() => call<LevelState>("wake.level"))) ?? null; })();
+    void trouble();
+    return onEvent((e) => {
+      if (e.topic === "models.health_changed" || e.topic === "schedule.changed") void trouble();
+    });
   });
 
   async function set(level: string) {
     now = (await attempt(() => call<LevelState>("wake.set_level", { level }))) ?? now;
   }
 </script>
+
+{#each broken as b (b.provider)}
+  <div class="alarm" role="alert">
+    <p><strong>{t("health-title", { service: b.provider })}</strong> {troubleText(b.trouble)} <span class="small muted">{time(b.ts)}</span></p>
+    <button class="btn" onclick={() => (app.tab = "settings")}>{t("health-fix")}</button>
+  </div>
+{/each}
+{#if undone > 0}
+  <div class="alarm">
+    <p>{t("attention-undone", { n: undone })}</p>
+    <button class="btn" onclick={() => (app.tab = "tasks")}>{t("attention-undone-see")}</button>
+  </div>
+{/if}
 
 <!-- How easily the assistant fires: the further right, the lower its threshold. -->
 {#if now}
@@ -37,6 +64,11 @@
 {/if}
 
 <style>
+  .alarm {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.9rem; justify-content: space-between;
+    background: var(--spike-soft); border-left: 3px solid var(--spike); border-radius: 6px; padding: 0.6rem 0.9rem;
+  }
+  .alarm p { margin: 0; flex: 1 1 14rem; overflow-wrap: anywhere; }
   .attention { display: grid; gap: 0.5rem; }
   .scale { display: grid; grid-template-columns: repeat(4, 1fr); position: relative; }
   .scale::before, .scale::after {
@@ -44,9 +76,9 @@
   }
   .scale::before { width: 75%; background: var(--line); }
   .scale::after { width: calc(25% * var(--at)); background: var(--stain); transition: width 0.2s; }
-  button { border: 0; background: none; padding: 0 0 0.2rem; display: grid; justify-items: center; gap: 0.35rem; color: var(--muted); font-size: var(--text-s); }
+  .scale button { border: 0; background: none; padding: 0 0 0.2rem; display: grid; justify-items: center; gap: 0.35rem; color: var(--muted); font-size: var(--text-s); }
   i { position: relative; z-index: 1; width: 1rem; height: 1rem; border-radius: 50%; background: var(--fog); border: 2px solid var(--line); }
   .passed i { border-color: var(--stain); }
-  button[aria-checked="true"] { color: var(--ink); font-weight: 600; }
-  button[aria-checked="true"] i { background: var(--stain); }
+  .scale button[aria-checked="true"] { color: var(--ink); font-weight: 600; }
+  .scale button[aria-checked="true"] i { background: var(--stain); }
 </style>

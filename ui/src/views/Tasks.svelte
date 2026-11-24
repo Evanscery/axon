@@ -3,11 +3,17 @@
   import { app, attempt } from "../lib/app.svelte";
   import { call, onEvent } from "../lib/host";
   import { t, time } from "../lib/i18n.svelte";
+  import { failing, troubleText, type Failing } from "../lib/trouble";
 
   type When = { at: string } | { cron: string } | { every: number } | { in: number };
-  interface Task { id: string; title: string; when: When; prompt: string; paused: boolean; by: string; next?: number; call?: unknown }
+  interface Task {
+    id: string; title: string; when: When; prompt: string; paused: boolean; by: string; next?: number; call?: unknown;
+    failed?: { ts: number; reason: string };
+  }
 
   let tasks = $state<Task[]>([]);
+  /** A model service failing explains most failed tasks. */
+  let models = $state<Failing[]>([]);
   let loaded = $state(false);
   let adding = $state(false);
   let form = $state({ title: "", kind: "at", at: "", every: 60, cron: "0 8 * * 1-5", prompt: "" });
@@ -15,12 +21,13 @@
   async function load() {
     tasks = (await attempt(() => call<Task[]>("schedule.list"))) ?? [];
     loaded = true;
+    models = tasks.some((x) => x.failed) ? await failing() : [];
   }
 
   onMount(() => {
     void load();
     return onEvent((e) => {
-      if (e.topic === "schedule.fired") void load();
+      if (e.topic === "schedule.fired" || e.topic === "schedule.changed") void load();
     });
   });
 
@@ -44,6 +51,12 @@
   async function pause(task: Task) {
     // A one-shot task keeps its time; the others are rescheduled from now.
     await attempt(() => call("schedule.add", { ...task, next: undefined, paused: !task.paused }));
+    await load();
+  }
+
+  /** Runs a task again a minute from now. */
+  async function again(task: Task) {
+    await attempt(() => call("schedule.add", { ...task, when: { in: 1 }, next: undefined, failed: undefined, paused: false }));
     await load();
   }
 
@@ -82,7 +95,7 @@
         {#if form.kind === "at"}
           <label class="field"><span>{t("tasks-at")}</span><input type="datetime-local" bind:value={form.at} required /></label>
         {:else if form.kind === "every"}
-          <label class="field"><span>{t("tasks-minutes")}</span><input type="number" min="1" bind:value={form.every} required /></label>
+          <label class="field"><span>{t("tasks-minutes")}</span><input type="number" min="15" bind:value={form.every} required /><small>{t("tasks-minutes-note")}</small></label>
         {:else}
           <label class="field"><span>{t("tasks-pattern")}</span><input type="text" bind:value={form.cron} required spellcheck="false" /></label>
         {/if}
@@ -109,8 +122,19 @@
         </div>
         <p class="small muted">{rhythm(task.when)}{task.by !== "user" ? t("tasks-by-assistant") : ""}</p>
         {#if task.prompt}<p class="prompt">{task.prompt}</p>{/if}
+        {#if task.failed}
+          <div class="failed small">
+            <p>{t("tasks-failed", { time: time(task.failed.ts) })}{#if models.length}{" "}{troubleText(models[0].trouble)}{/if}</p>
+            {#if models.length}<button class="btn quiet" onclick={() => (app.tab = "settings")}>{t("health-fix")}</button>{/if}
+            <details><summary>{t("details")}</summary><p>{task.failed.reason}</p></details>
+          </div>
+        {/if}
         <div class="row">
-          <button class="btn quiet" onclick={() => pause(task)}>{task.paused ? t("tasks-resume") : t("tasks-pause")}</button>
+          {#if task.failed && "at" in task.when}
+            <button class="btn quiet" onclick={() => again(task)}>{t("tasks-again")}</button>
+          {:else}
+            <button class="btn quiet" onclick={() => pause(task)}>{task.paused ? t("tasks-resume") : t("tasks-pause")}</button>
+          {/if}
           <button class="btn quiet danger" onclick={() => remove(task)}>{t("remove")}</button>
         </div>
       </li>
@@ -127,6 +151,10 @@
   li:last-child { border-bottom: 1px solid var(--line); }
   li.paused h2, li.paused .prompt { color: var(--muted); }
   .next { white-space: nowrap; }
+  .failed { color: var(--spike); display: grid; gap: 0.2rem; justify-items: start; }
+  .failed p { margin: 0; overflow-wrap: anywhere; }
+  .failed details p { color: var(--muted); }
+  .failed summary { cursor: pointer; color: var(--muted); }
   .prompt { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-m); }
   li .row { margin-inline: -0.5rem; gap: 0; }
   @media (max-width: 30rem) { .when { grid-template-columns: 1fr; } }
