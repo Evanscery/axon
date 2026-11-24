@@ -5,7 +5,7 @@
   import { t, time } from "../lib/i18n.svelte";
   import { failing, troubleText, type Failing } from "../lib/trouble";
 
-  interface LevelState { level: string; pending: number; spent_today: number }
+  interface LevelState { level: string; pending: number; spent_today: number; thresholds: { daily_tokens: number; batch_minutes: number } }
   const levels = ["quiet", "standard", "focused", "heightened"];
 
   let now = $state<LevelState | null>(null);
@@ -39,6 +39,12 @@
     <button class="btn" onclick={() => (app.tab = "settings")}>{t("health-fix")}</button>
   </div>
 {/each}
+{#if now && now.spent_today >= now.thresholds.daily_tokens}
+  <div class="alarm">
+    <p>{t("attention-over")}</p>
+    <button class="btn" onclick={() => (app.tab = "settings")}>{t("attention-see-spend")}</button>
+  </div>
+{/if}
 {#if undone > 0}
   <div class="alarm">
     <p>{t("attention-undone", { n: undone })}</p>

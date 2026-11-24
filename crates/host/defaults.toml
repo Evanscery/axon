@@ -42,6 +42,42 @@ location = "self-hosted"
 [entry.config.providers.device]
 protocol = "local"
 
+# List prices of the presets' models, USD per million tokens, as of 2026-11-24 (standard
+# tier, short prompts; DeepSeek at its peak rate; Gemini 3.6 Flash doubles on 2027-01-01).
+# For what the ledger and the budget show.
+[entry.config.prices."anthropic/claude-opus-5-5"]
+input = 4.0
+cached = 0.2
+output = 20.0
+
+[entry.config.prices."anthropic/claude-haiku-5-5"]
+input = 0.1
+cached = 0.01
+output = 0.5
+
+[entry.config.prices."deepseek/deepseek-flash"]
+input = 0.3
+cached = 0.006
+output = 1.2
+
+[entry.config.prices."gemini/gemini-3.6-flash"]
+input = 0.75
+cached = 0.075
+output = 3.75
+
+[entry.config.prices."gemini/gemini-3.5-flash-lite"]
+input = 0.3
+cached = 0.03
+output = 2.5
+
+[entry.config.prices."openai/gpt-6.2-sol"]
+input = 2.0
+output = 10.0
+
+[entry.config.prices."openai/gpt-6-luna"]
+input = 0.1
+output = 0.5
+
 # Downloads and runs the models of the `device` provider. The app sets its folder.
 [[entry]]
 id = "local"

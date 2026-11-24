@@ -137,6 +137,9 @@ async fn a_chat_call_reaches_the_provider_and_comes_back_in_the_contract() {
     assert!((usd - (400.0 * 2.0 + 600.0 * 0.2 + 50.0 * 8.0) / 1e6).abs() < 1e-12);
     let report: Value = k.invoke(models::SPEND, json!({ "since": 0, "purpose": "chat" }), "ui").await.unwrap();
     assert_eq!((report["calls"].as_u64(), report["usage"]["input"].as_u64()), (Some(1), Some(1000)));
+    // Model by model, and whether a price was known.
+    assert_eq!(report["by"][0]["model"], "ds-chat");
+    assert_eq!((report["by"][0]["calls"].as_u64(), report["by"][0]["priced"].as_bool()), (Some(1), Some(true)));
     let none: Value = k.invoke(models::SPEND, json!({ "since": 0, "purpose": "wake" }), "ui").await.unwrap();
     assert_eq!(none["calls"], 0);
 }

@@ -1,4 +1,4 @@
-use axon_contracts::models::{Failing, Spent, SpendQuery, SpendReport, Trouble};
+use axon_contracts::models::{Failing, SpendLine, Spent, SpendQuery, SpendReport, Trouble};
 use axon_contracts::Usage;
 use axon_kernel::{Result, Store};
 use rusqlite::params;
@@ -57,7 +57,7 @@ pub fn record(store: &Store, ts: i64, s: &Spent) -> Result<()> {
 
 pub fn spend(store: &Store, q: &SpendQuery, since: i64) -> Result<SpendReport> {
     store.with(|c| {
-        Ok(c.query_row(
+        let mut report = c.query_row(
             "SELECT count(*), coalesce(sum(input), 0), coalesce(sum(output), 0),
                     coalesce(sum(cached), 0), coalesce(sum(usd), 0.0)
              FROM models_ledger WHERE ts >= ?1 AND (?2 IS NULL OR purpose = ?2)",
@@ -71,9 +71,34 @@ pub fn spend(store: &Store, q: &SpendQuery, since: i64) -> Result<SpendReport> {
                         cached: r.get::<_, i64>(3)? as u64,
                     },
                     usd: r.get(4)?,
+                    by: Vec::new(),
                 })
             },
-        )?)
+        )?;
+        {
+            let mut stmt = c.prepare(
+                "SELECT provider, model, count(*), coalesce(sum(input), 0), coalesce(sum(output), 0),
+                        coalesce(sum(cached), 0), coalesce(sum(usd), 0.0), count(usd)
+                 FROM models_ledger WHERE ts >= ?1 AND (?2 IS NULL OR purpose = ?2)
+                 GROUP BY provider, model ORDER BY sum(input) + sum(output) DESC",
+            )?;
+            let rows = stmt.query_map(params![since, q.purpose], |r| {
+                Ok(SpendLine {
+                    provider: r.get(0)?,
+                    model: r.get(1)?,
+                    calls: r.get::<_, i64>(2)? as u64,
+                    usage: Usage {
+                        input: r.get::<_, i64>(3)? as u64,
+                        output: r.get::<_, i64>(4)? as u64,
+                        cached: r.get::<_, i64>(5)? as u64,
+                    },
+                    usd: r.get(6)?,
+                    priced: r.get::<_, i64>(7)? > 0,
+                })
+            })?;
+            report.by = rows.collect::<rusqlite::Result<_>>()?;
+        }
+        Ok(report)
     })
 }
 

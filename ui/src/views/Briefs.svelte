@@ -5,6 +5,8 @@
   import { t, time } from "../lib/i18n.svelte";
   import Attention from "./Attention.svelte";
   import DraftCard, { type Draft } from "./DraftCard.svelte";
+  import Activity from "./Activity.svelte";
+  import { mute, unmute } from "../lib/senders";
 
   interface Ref { kind: string; source: string; id: string; label: string }
   interface Offer { label: string; capability: string; arguments: unknown }
@@ -117,7 +119,26 @@
 
   async function feedback(brief: Brief, signal: "up" | "down" | "muted") {
     const next = brief.signal === signal ? "opened" : signal;
-    if (await attempt(async () => (await call("notify.feedback", { id: brief.id, signal: next }), true))) brief.signal = next;
+    if (!(await attempt(async () => (await call("notify.feedback", { id: brief.id, signal: next }), true)))) return;
+    brief.signal = next;
+    if (next === "muted") await silence(brief);
+    else if (signal === "muted") await undo(brief);
+  }
+
+  /** What muting a brief did: the sender it blocked, or only fewer of its kind. */
+  let silenced = $state<Record<string, string | null>>({});
+
+  /** Mail from the sender behind the brief is kept unread from the next one on. */
+  async function silence(brief: Brief) {
+    const ref = brief.refs.find((r) => r.kind === "mail");
+    const mail = ref ? await call<Mail>("mail.read", { account: ref.source, id: ref.id }).catch(() => null) : null;
+    silenced[brief.id] = mail?.from ? ((await attempt(() => mute(mail.from))) ?? null) : null;
+  }
+
+  async function undo(brief: Brief) {
+    const sender = silenced[brief.id];
+    delete silenced[brief.id];
+    if (sender) await attempt(() => unmute(sender));
   }
 </script>
 
@@ -220,13 +241,22 @@
               <button class="btn quiet" aria-pressed={brief.signal === "muted"} onclick={() => feedback(brief, "muted")}>{t("briefs-mute")}</button>
             </span>
           </div>
+          {#if brief.id in silenced}
+            <p class="small muted silenced" role="status">
+              {silenced[brief.id] ? t("briefs-muted-sender", { sender: silenced[brief.id]! }) : t("briefs-muted-fewer")}
+              <button class="btn quiet" onclick={() => feedback(brief, "muted")}>{t("briefs-undo")}</button>
+            </p>
+          {/if}
         </li>
       {/each}
     </ol>
   {/if}
+  <Activity />
 </div>
 
 <style>
+  .silenced { margin: 0; }
+  .silenced button { padding-block: 0; }
   .view { width: min(100% - 2.5rem, var(--column)); margin: 0 auto; padding: 2rem 0 4rem; display: grid; gap: 1.5rem; }
   .empty { color: var(--muted); max-width: 32rem; padding-top: 1rem; }
 

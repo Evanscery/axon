@@ -113,10 +113,11 @@ pub fn default_levels() -> BTreeMap<String, Thresholds> {
         daily_tokens,
     };
     BTreeMap::from([
-        ("quiet".to_string(), t(0.90, 0.60, 0.75, 720, 60_000)),
-        ("standard".to_string(), t(0.75, 0.45, 0.60, 240, 200_000)),
-        ("focused".to_string(), t(0.55, 0.30, 0.45, 60, 500_000)),
-        ("heightened".to_string(), t(0.35, 0.15, 0.30, 20, 1_500_000)),
+        // The budgets count every model call of the day, chat included.
+        ("quiet".to_string(), t(0.90, 0.60, 0.75, 720, 300_000)),
+        ("standard".to_string(), t(0.75, 0.45, 0.60, 240, 1_000_000)),
+        ("focused".to_string(), t(0.55, 0.30, 0.45, 60, 2_500_000)),
+        ("heightened".to_string(), t(0.35, 0.15, 0.30, 20, 6_000_000)),
     ])
 }
 

@@ -239,4 +239,19 @@ pub struct SpendReport {
     pub calls: u64,
     pub usage: Usage,
     pub usd: f64,
+    /// The same, model by model, the most used first.
+    #[serde(default)]
+    pub by: Vec<SpendLine>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct SpendLine {
+    pub provider: String,
+    pub model: String,
+    pub calls: u64,
+    pub usage: Usage,
+    /// 0 when the model has no price.
+    pub usd: f64,
+    /// Whether a price was known for it: without one, `usd` says nothing.
+    pub priced: bool,
 }

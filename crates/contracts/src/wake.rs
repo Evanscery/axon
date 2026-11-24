@@ -83,7 +83,8 @@ pub struct LevelState {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub until: Option<i64>,
     pub thresholds: Thresholds,
-    /// Tokens the main model used today for wake and batch runs.
+    /// Tokens all model calls used in the last day, measured against the level's
+    /// `daily_tokens`: past it, nothing is pushed at once, only in the summaries.
     pub spent_today: u64,
     /// Items waiting for the next batch run.
     pub pending: u32,
@@ -105,8 +106,8 @@ pub struct Thresholds {
     pub watch: f64,
     /// Minutes between batch runs.
     pub batch_minutes: u32,
-    /// Tokens per day for wake and batch runs. When used up, immediate wake-ups join
-    /// the batch instead.
+    /// Tokens per day for all model calls (chat, tasks, reflection, wake). When used up,
+    /// immediate wake-ups join the batch instead.
     pub daily_tokens: u64,
 }
 
@@ -117,7 +118,7 @@ impl Default for Thresholds {
             batch: 0.45,
             watch: 0.6,
             batch_minutes: 240,
-            daily_tokens: 200_000,
+            daily_tokens: 1_000_000,
         }
     }
 }
