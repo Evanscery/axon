@@ -350,8 +350,8 @@ cfg-script-host-memory_mb-note = 一个脚本最多能用的内存（MB）。
 cfg-script-host-seconds-note = 一次工具调用或一个事件最长能用的时间（秒）。
 
 ## external-agent
-cfg-external-agent-agents = Agent
-cfg-external-agent-agents-note = 按名称列出的外部 agent：程序、参数、文件夹、权限。
+cfg-external-agent-agents = 编程助手
+cfg-external-agent-agents-note = 按名称列出的外部编程助手：程序、参数、文件夹、权限。
 cfg-external-agent-minutes = 单个任务的时限（分钟）
 cfg-external-agent-minutes-note = 超过后任务会被取消。
 cfg-external-agent-idle_minutes = 闲置关闭（分钟）
@@ -409,7 +409,7 @@ part-sip = 电话线路
 part-call-pipecat = 通话语音
 part-audio-device = 声音设备
 part-sync = 其他设备
-part-external-agent = 外部 agent
+part-external-agent = 外部编程助手
 part-script-host = 脚本
 part-notify-ntfy = 推送到手机（ntfy）
 part-notify-telegram = 推送到手机（Telegram）
