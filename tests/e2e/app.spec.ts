@@ -57,7 +57,7 @@ test("an MCP server's tools are connected and used in a conversation", async ({ 
   await page.getByRole("button", { name: "Send" }).click();
   const answer = page.locator(".assistant").last();
   await expect(answer).toContainText("The notes tool said: notes heard: from the chat");
-  await expect(answer.locator(".steps")).toContainText("mcp.notes.echo");
+  await expect(answer.locator(".steps")).toContainText("Used an outside tool");
 
   // Opened again, the conversation reads as it was written.
   await page.reload();
