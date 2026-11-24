@@ -4,6 +4,7 @@
   import { call, onEvent } from "../lib/host";
   import { t, time } from "../lib/i18n.svelte";
   import { failing, troubleText, type Failing } from "../lib/trouble";
+  import { later } from "../lib/undo.svelte";
 
   type When = { at: string } | { cron: string } | { every: number } | { in: number };
   interface Task {
@@ -62,9 +63,9 @@
     await load();
   }
 
-  async function remove(task: Task) {
-    await attempt(() => call("schedule.remove", { id: task.id }));
-    await load();
+  function remove(task: Task) {
+    tasks = tasks.filter((x) => x.id !== task.id);
+    later(t("tasks-removed", { title: task.title }), () => call("schedule.remove", { id: task.id }), load);
   }
 </script>
 

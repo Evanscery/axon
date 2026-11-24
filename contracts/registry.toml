@@ -486,6 +486,12 @@ status = "implemented"
 note = "Recall -> Vec<Snippet>; model tool; FTS over every session"
 
 [[capability]]
+id = "agent.stop"
+owner = "agent"
+status = "implemented"
+note = "Stop { run } -> { stopped }; the user ends a run (the chat's stop button), end: stopped"
+
+[[capability]]
 id = "context.build"
 owner = "context"
 status = "implemented"

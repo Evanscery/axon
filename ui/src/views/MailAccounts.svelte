@@ -3,6 +3,7 @@
   import { apply, attempt, plugin } from "../lib/app.svelte";
   import { call, onEvent, openLink } from "../lib/host";
   import { t } from "../lib/i18n.svelte";
+  import Confirm from "./Confirm.svelte";
 
   type SignIn = "password" | "microsoft" | "google" | "other";
   interface Account {
@@ -36,6 +37,8 @@
   const accounts = $derived<Account[]>(plugin("mail")?.config?.accounts ?? []);
   let status = $state<Record<string, Status>>({});
   let adding = $state(false);
+  /** The account waiting for the user's yes before it is removed. */
+  let removing = $state<string | null>(null);
   let form = $state({ address: "", name: "", password: "", imap: "", smtp: "" });
   /** The user switched between password and browser for this provider. */
   let switched = $state(false);
@@ -58,8 +61,12 @@
     });
   });
 
+  /** An address already added: a second account for it would only fight the first. */
+  const taken = $derived(accounts.some((a) => a.address.trim().toLowerCase() === form.address.trim().toLowerCase()));
+
   async function add(e: SubmitEvent) {
     e.preventDefault();
+    if (taken) return;
     const base = domain.split(".")[0] || "mail";
     let id = base;
     for (let n = 2; accounts.some((a) => a.id === id); n++) id = `${base}${n}`;
@@ -121,15 +128,20 @@
           </div>
         {/if}
       </div>
-      <button class="btn quiet danger" onclick={() => remove(a.id)}>{t("remove")}</button>
+      {#if removing !== a.id}<button class="btn quiet danger" onclick={() => (removing = a.id)}>{t("remove")}</button>{/if}
     </div>
+    {#if removing === a.id}
+      <Confirm text={t("mail-remove-ask", { address: a.address })} yes={t("remove")}
+        onyes={() => ((removing = null), remove(a.id))} onno={() => (removing = null)} />
+    {/if}
   {/each}
 
   {#if adding}
     <form class="stack" onsubmit={add}>
       <label class="field">
         <span>{t("mail-address")}</span>
-        <input type="email" bind:value={form.address} required autocomplete="off" />
+        <input type="email" bind:value={form.address} required autocomplete="off" aria-invalid={taken} />
+        {#if taken}<small class="bad">{t("mail-taken")}</small>{/if}
       </label>
       {#if browser}
         <p class="small muted">{t(`mail-browser-note-${provider}`)}</p>
@@ -152,7 +164,7 @@
         <label class="field"><span>{t("mail-smtp")}</span><input type="text" bind:value={form.smtp} placeholder={guess[1]} spellcheck="false" /></label>
       </div>
       <div class="row">
-        <button class="btn primary">{t(browser ? "mail-connect-browser" : "mail-connect")}</button>
+        <button class="btn primary" disabled={taken}>{t(browser ? "mail-connect-browser" : "mail-connect")}</button>
         <button type="button" class="btn quiet" onclick={() => (adding = false)}>{t("cancel")}</button>
       </div>
     </form>
@@ -165,7 +177,7 @@
   .account { display: flex; justify-content: space-between; gap: 1rem; align-items: center; }
   .account p { overflow-wrap: anywhere; }
   .account .small { color: var(--muted); }
-  .account .bad { color: var(--spike); }
+  .account .bad, small.bad { color: var(--spike); }
   .signin { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin-top: 0.4rem; }
   .servers { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; }
   @media (max-width: 30rem) { .servers { grid-template-columns: 1fr; } }

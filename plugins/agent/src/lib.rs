@@ -17,7 +17,7 @@ pub use config::AgentConfig;
 
 use axon_contracts::agent::{
     self, Recall, RunDelta, RunEnd, RunKind, RunRequest, RunResult, RunStarted, RunStep,
-    SessionQuery, TranscriptQuery,
+    SessionQuery, Stop, TranscriptQuery,
 };
 use axon_contracts::context::{self, BuildRequest, Built, Section, SectionArgs, Spill, Spilled};
 use axon_contracts::models::{self, ChatRequest, ChatResponse, Message, ToolSpec};
@@ -44,6 +44,7 @@ impl Plugin for Agent {
                 agent::TRANSCRIPT,
                 agent::DIGEST,
                 agent::RECALL,
+                agent::STOP,
             ]
             .map(String::from)
             .to_vec(),
@@ -70,7 +71,20 @@ impl Plugin for Agent {
             ctx: ctx.clone(),
             cfg,
             sessions: Mutex::new(HashMap::new()),
+            stops: Mutex::new(HashMap::new()),
         });
+        let i = inner.clone();
+        ctx.provide(FnCapability::new(
+            agent::STOP,
+            "Stop a run that is going: it ends with what it has.",
+            move |s: Stop, _cx| {
+                let i = i.clone();
+                async move {
+                    let stopped = i.stops.lock().unwrap().get(&s.run).map(|tx| tx.send(true).is_ok()).unwrap_or(false);
+                    Ok(json!({ "stopped": stopped }))
+                }
+            },
+        ))?;
 
         let i = inner.clone();
         ctx.provide(FnCapability::new(
@@ -143,6 +157,8 @@ struct Inner {
     cfg: AgentConfig,
     /// One run at a time per session.
     sessions: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+    /// The runs going, each with the switch that stops it.
+    stops: Mutex<HashMap<String, tokio::sync::watch::Sender<bool>>>,
 }
 
 /// `wake.watch` → `wake_watch`: tool names may not contain dots.
@@ -259,7 +275,11 @@ impl Inner {
             ..Default::default()
         };
         let relay = req.stream.then(|| self.relay_deltas(&run));
-        if let Err(e) = self.steps(&req, &role, budget, session, &mut result).await {
+        let (stop, stopped) = tokio::sync::watch::channel(false);
+        self.stops.lock().unwrap().insert(run.clone(), stop);
+        let went = self.steps(&req, &role, budget, session, &mut result, stopped).await;
+        self.stops.lock().unwrap().remove(&run);
+        if let Err(e) = went {
             result.end = RunEnd::Error;
             result.error = Some(e.to_string());
         }
@@ -321,6 +341,7 @@ impl Inner {
         budget: u64,
         session: db::Session,
         result: &mut RunResult,
+        mut stopped: tokio::sync::watch::Receiver<bool>,
     ) -> Result<()> {
         let store = &self.ctx.store;
         let (kind, run, session_id) = (req.kind, result.run.clone(), result.session.clone());
@@ -340,7 +361,12 @@ impl Inner {
                 result.end = RunEnd::Budget;
                 return Ok(());
             }
-            let reply = self
+            if *stopped.borrow() {
+                result.end = RunEnd::Stopped;
+                return Ok(());
+            }
+            // Stopping drops the model call in flight: nothing of it was kept yet.
+            let asked = self
                 .ctx
                 .invoke_following(
                     models::CHAT,
@@ -354,8 +380,14 @@ impl Inner {
                         stream: req.stream,
                         purpose: kind.as_str().to_string(),
                     })?,
-                )
-                .await?;
+                );
+            let reply = tokio::select! {
+                reply = asked => reply?,
+                _ = stopped.wait_for(|s| *s) => {
+                    result.end = RunEnd::Stopped;
+                    return Ok(());
+                }
+            };
             let reply: ChatResponse = serde_json::from_value(reply)?;
             let mut usage: Usage = reply.usage;
             // Cached input is counted once by the provider; the budget counts what was paid for.
@@ -370,7 +402,9 @@ impl Inner {
                 return Ok(());
             }
             for call in &reply.message.tool_calls {
+                // Every call the model made gets an answer, so the session stays whole.
                 let (ok, text) = match names.get(&call.name) {
+                    _ if *stopped.borrow() => (false, "error: the user stopped this run".to_string()),
                     None => (false, format!("error: there is no tool named {}", call.name)),
                     Some(capability) => {
                         match self
@@ -395,6 +429,10 @@ impl Inner {
                 let message = Message::tool(call.id.clone(), text);
                 db::append(store, &session_id, &message, now_ms())?;
                 messages.push(message);
+            }
+            if *stopped.borrow() {
+                result.end = RunEnd::Stopped;
+                return Ok(());
             }
             // In a background run the notification is the answer: asking the model once
             // more, only to hear that it is done, would cost a whole context again.

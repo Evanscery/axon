@@ -3,6 +3,7 @@
   import { attempt } from "../lib/app.svelte";
   import { call, onEvent } from "../lib/host";
   import { t } from "../lib/i18n.svelte";
+  import { later } from "../lib/undo.svelte";
 
   interface Entry { id: number; text: string }
   interface State { profile: Entry[]; notes: Entry[] }
@@ -27,8 +28,16 @@
     if (next) (memory = next), (draft = "");
   }
 
-  async function forget(target: "profile" | "notes", entry: Entry) {
-    memory = (await attempt(() => call<State>("memory.remember", { target, action: "remove", old: entry.text }))) ?? memory;
+  /** Gone from the list at once; forgotten for good once the undo has passed. */
+  function forget(target: "profile" | "notes", entry: Entry) {
+    if (!memory) return;
+    const before = memory[target];
+    memory[target] = before.filter((e) => e.id !== entry.id);
+    later(
+      t("memory-forgotten"),
+      async () => (memory = await call<State>("memory.remember", { target, action: "remove", old: entry.text })),
+      () => memory && (memory[target] = before),
+    );
   }
 </script>
 
