@@ -17,6 +17,7 @@
   import SchemaForm from "./SchemaForm.svelte";
   import OnDevice from "./OnDevice.svelte";
   import ModelCheck from "./ModelCheck.svelte";
+  import Spend from "./Spend.svelte";
 
   const modes = ["cloud", "self-hosted", "on-device"] as const;
 
@@ -115,6 +116,13 @@
       </label>
     </div>
   </section>
+
+  {#if plugin("models")?.state === "started"}
+    <section class="group">
+      <h2>{t("settings-spend")}</h2>
+      <Spend />
+    </section>
+  {/if}
 
   <section class="group">
     <h2>{t("settings-mail")}</h2>

@@ -22,7 +22,7 @@ use axon_contracts::judge::{self, JudgeRequest, JudgeResponse, Question};
 use axon_contracts::wake::{
     self, reason, Action, Decision, LevelState, LogQuery, SetLevel, Thresholds, Watch, WatchArgs,
 };
-use axon_contracts::{notify, Item};
+use axon_contracts::{models, notify, Item};
 use axon_kernel::capability::FnCapability;
 use axon_kernel::envelope::now_ms;
 use axon_kernel::{async_trait, json, Ctx, Egress, Error, Manifest, Plugin, Result, Value};
@@ -67,7 +67,7 @@ impl Plugin for Wake {
             .map(String::from)
             .to_vec(),
             emits: vec![wake::TOPIC_DECIDED.into()],
-            requires: vec![judge::DECIDE.into(), agent::RUN.into()],
+            requires: vec![judge::DECIDE.into(), agent::RUN.into(), models::SPEND.into()],
             egress: Egress::None,
             config_schema: serde_json::to_value(schemars::schema_for!(WakeConfig))
                 .unwrap_or(Value::Null),
@@ -134,7 +134,7 @@ impl Plugin for Wake {
             "The attention level in force, its thresholds and today's spend.",
             move |_: NoArgs, _cx| {
                 let i = i.clone();
-                async move { Ok(serde_json::to_value(i.level_state()?)?) }
+                async move { Ok(serde_json::to_value(i.level_state().await?)?) }
             },
         ))?;
 
@@ -146,7 +146,7 @@ impl Plugin for Wake {
              they ask not to be disturbed.",
             move |args: SetLevel, _cx| {
                 let i = i.clone();
-                async move { Ok(serde_json::to_value(i.set_level(args)?)?) }
+                async move { Ok(serde_json::to_value(i.set_level(args).await?)?) }
             },
         ))?;
 
@@ -235,18 +235,33 @@ impl Inner {
         Ok((level, until, th))
     }
 
-    fn level_state(&self) -> Result<LevelState> {
+    /// Tokens every model call used in the last day (the models plugin's ledger: chat,
+    /// tasks, reflection, wake); only wake's own runs when that ledger is not there.
+    async fn spent(&self, now: i64) -> Result<u64> {
+        if self.ctx.has(models::SPEND) {
+            match self.ctx.invoke(models::SPEND, serde_json::json!({ "since": now - DAY_MS })).await {
+                Ok(v) => match serde_json::from_value::<models::SpendReport>(v) {
+                    Ok(report) => return Ok(report.usage.total()),
+                    Err(e) => tracing::warn!(error = %e, "wake: models.spend"),
+                },
+                Err(e) => tracing::warn!(error = %e, "wake: models.spend"),
+            }
+        }
+        db::spent_since(&self.ctx.store, now - DAY_MS)
+    }
+
+    async fn level_state(&self) -> Result<LevelState> {
         let (level, until, thresholds) = self.level_now()?;
         Ok(LevelState {
             level,
             until,
             thresholds,
-            spent_today: db::spent_since(&self.ctx.store, now_ms() - DAY_MS)?,
+            spent_today: self.spent(now_ms()).await?,
             pending: db::pending_count(&self.ctx.store)?,
         })
     }
 
-    fn set_level(&self, args: SetLevel) -> Result<LevelState> {
+    async fn set_level(&self, args: SetLevel) -> Result<LevelState> {
         if !self.cfg.knows_level(&args.level) {
             return Err(Error::InvalidArgs {
                 capability: wake::SET_LEVEL.into(),
@@ -258,7 +273,7 @@ impl Inner {
             });
         }
         db::set_level_override(&self.ctx.store, &args.level, args.until)?;
-        self.level_state()
+        self.level_state().await
     }
 
     fn watch(&self, args: WatchArgs, caller: &str) -> Result<Watch> {
@@ -330,7 +345,7 @@ impl Inner {
             }
         };
         if action == Action::Immediate
-            && db::spent_since(&self.ctx.store, now - DAY_MS)? >= th.daily_tokens
+            && self.spent(now).await? >= th.daily_tokens
         {
             action = Action::Batch;
             why = reason::BUDGET;

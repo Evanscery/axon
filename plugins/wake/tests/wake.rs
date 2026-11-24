@@ -48,7 +48,8 @@ async fn kernel(judge: &FakeJudge, agent: &FakeAgent, wake_config: &str) -> Kern
             "started",
             "{r:?}"
         );
-        assert!(r.missing.is_empty(), "{r:?}");
+        // Without the models plugin the budget counts wake's own runs.
+        assert!(r.missing.iter().all(|m| m == "models.spend"), "{r:?}");
     }
     k
 }
