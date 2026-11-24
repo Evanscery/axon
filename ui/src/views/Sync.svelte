@@ -6,6 +6,7 @@
   import { call, onEvent } from "../lib/host";
   import { t } from "../lib/i18n.svelte";
   import ProblemNote from "./ProblemNote.svelte";
+  import Confirm from "./Confirm.svelte";
 
   interface Status {
     configured: boolean; connected: boolean; last?: number; error?: string; problem?: string;
@@ -20,6 +21,8 @@
   let join = $state({ password: "", recovery: "", forgot: false });
   let recovery = $state<string | null>(null);
   let busy = $state(false);
+  /** Which of leaving and turning off waits for the user's yes. */
+  let asking = $state<"leave" | "off" | null>(null);
 
   /** The last trouble, in words, with the plugin's own under the details. */
   const trouble = $derived(
@@ -191,9 +194,13 @@
     {/if}
     <div class="row">
       <button class="btn quiet" onclick={change}>{t("settings-change")}</button>
-      <button class="btn quiet" onclick={leave}>{t("sync-leave")}</button>
-      <button class="btn quiet danger" onclick={off}>{t("sync-off")}</button>
+      <button class="btn quiet" onclick={() => (asking = "leave")}>{t("sync-leave")}</button>
+      <button class="btn quiet danger" onclick={() => (asking = "off")}>{t("sync-off")}</button>
     </div>
+    {#if asking}
+      <Confirm text={t(`sync-${asking}-ask`)} yes={t(`sync-${asking}`)}
+        onyes={() => { const what = asking; asking = null; void (what === "leave" ? leave() : off()); }} onno={() => (asking = null)} />
+    {/if}
   {/if}
 </div>
 

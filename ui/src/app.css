@@ -5,7 +5,9 @@
   --paper: #ffffff;
   --ink: #1d1a26;
   --muted: #6f6a7d;
-  --line: #e2dfea;
+  --line: #d3cfdd;
+  /* Edges that say "you can type here": 3:1 against paper and fog. */
+  --border: #8a8499;
   --stain: #6a3fb5;
   --stain-soft: #eee8f8;
   --spike: #c4265a;
@@ -40,7 +42,8 @@
     --paper: #1f1c29;
     --ink: #ece9f4;
     --muted: #9a94ab;
-    --line: #2e2a3b;
+    --line: #3d3850;
+    --border: #6f6888;
     --stain: #b598f5;
     --stain-soft: #2b2440;
     --spike: #f06c94;
@@ -80,7 +83,8 @@ button { cursor: pointer; }
 .btn.primary { background: var(--stain); border-color: var(--stain); color: var(--paper); font-weight: 600; }
 .btn.quiet { border-color: transparent; background: none; color: var(--muted); padding-inline: 0.5rem; }
 .btn.quiet:hover { color: var(--ink); }
-.btn.danger:hover { border-color: var(--spike); color: var(--spike); }
+.btn.danger { color: var(--spike); }
+.btn.danger:hover { border-color: var(--spike); }
 
 .field { display: grid; gap: 0.3rem; }
 .field > span { font-size: var(--text-s); font-weight: 600; }
@@ -88,13 +92,13 @@ button { cursor: pointer; }
 input[type="text"], input[type="password"], input[type="email"], input[type="number"], input[type="datetime-local"],
 select, textarea {
   width: 100%;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--paper);
   padding: 0.5rem 0.65rem;
 }
 textarea { resize: vertical; min-height: 4.5rem; line-height: 1.5; }
-input:hover, select:hover, textarea:hover { border-color: var(--muted); }
+input:hover, select:hover, textarea:hover { border-color: var(--ink); }
 
 .stack { display: grid; gap: 1rem; }
 .row { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; }

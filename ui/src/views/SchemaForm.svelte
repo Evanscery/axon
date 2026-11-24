@@ -5,7 +5,8 @@
   import { locale, maybe, t } from "../lib/i18n.svelte";
   import Self from "./SchemaForm.svelte";
 
-  let { plugin, schema = plugin.schema, path = [] }: { plugin: PluginState; schema?: any; path?: string[] } = $props();
+  // `names`: the path the labels are looked up by; under a map, its keys become `item`.
+  let { plugin, schema = plugin.schema, path = [], names = path }: { plugin: PluginState; schema?: any; path?: string[]; names?: string[] } = $props();
 
   function resolve(s: any): any {
     if (!s || typeof s !== "object") return {};
@@ -21,11 +22,14 @@
     return s;
   }
 
-  function kind(s: any): "group" | "choice" | "flag" | "number" | "secret" | "text" | "json" {
+  function kind(s: any): "group" | "map" | "choice" | "flag" | "number" | "secret" | "text" | "lines" | "json" {
     const type = Array.isArray(s.type) ? s.type.find((x: string) => x !== "null") : s.type;
     if (s.enum || s.oneOf?.every((o: any) => "const" in o)) return "choice";
     if (s["x-secret"]) return "secret";
     if (type === "object" && s.properties) return "group";
+    // A map of groups (each attention level's thresholds): a group per key.
+    if (type === "object" && s.additionalProperties && resolve(s.additionalProperties).properties) return "map";
+    if (type === "array" && resolve(s.items).type === "string" && !resolve(s.items).enum) return "lines";
     if (type === "boolean") return "flag";
     if (type === "integer" || type === "number") return "number";
     if (type === "string") return "text";
@@ -35,7 +39,7 @@
   const choices = (s: any): string[] => s.enum ?? s.oneOf.map((o: any) => o.const);
   const fields = $derived(Object.entries<any>(resolve(schema).properties ?? {}).map(([name, raw]) => {
     const s = resolve(raw);
-    return { name, s, kind: kind(s), at: [...path, name] };
+    return { name, s, kind: kind(s), at: [...path, name], names: [...names, name] };
   }));
 
   const value = (at: string[], s: any) => at.reduce((v, k) => v?.[k], plugin.config) ?? s.default;
@@ -45,6 +49,10 @@
     return own ?? "default";
   };
   const label = (at: string[]) => maybe(`cfg-${plugin.name}-${at.join("-")}`) ?? at.at(-1)!.replaceAll("_", " ");
+  /** A choice in words: the field's own message, then one shared by every field. */
+  const choice = (at: string[], c: string) => maybe(`cfg-${plugin.name}-${at.join("-")}-${c}`) ?? maybe(`choice-${c}`) ?? c;
+  const lines = (v: unknown) => (Array.isArray(v) ? v.join("\n") : "");
+  const unlines = (text: string) => text.split("\n").map((x) => x.trim()).filter(Boolean);
   // In the user's language when there is a translation; else the settings' own text.
   const note = (at: string[], s: any): string | undefined => {
     const key = `cfg-${plugin.name}-${at.join("-")}-note`;
@@ -71,20 +79,31 @@
   {#each fields as f (f.name)}
     {#if f.kind === "group"}
       <fieldset>
-        <legend>{label(f.at)}</legend>
-        <Self {plugin} schema={f.s} path={f.at} />
+        <legend>{label(f.names)}</legend>
+        <Self {plugin} schema={f.s} path={f.at} names={f.names} />
+      </fieldset>
+    {:else if f.kind === "map"}
+      <fieldset>
+        <legend>{label(f.names)}</legend>
+        {#if note(f.names, f.s)}<small class="muted">{note(f.names, f.s)}</small>{/if}
+        {#each Object.keys(value(f.at, f.s) ?? {}) as key (key)}
+          <fieldset>
+            <legend>{choice(f.names, key)}</legend>
+            <Self {plugin} schema={resolve(f.s.additionalProperties)} path={[...f.at, key]} names={[...f.names, "item"]} />
+          </fieldset>
+        {/each}
       </fieldset>
     {:else}
       {@const v = value(f.at, f.s)}
       {@const from = origin(f.at)}
       <label class="field" class:flag={f.kind === "flag"}>
         <span>
-          {label(f.at)}
+          {label(f.names)}
           {#if from === "evolved"}<em>{t("settings-learned")}</em>{:else if from === "user"}<em class="yours">{t("settings-yours")}</em>{/if}
         </span>
         {#if f.kind === "choice"}
           <select value={v} onchange={(e) => set(f.at, e.currentTarget.value)}>
-            {#each choices(f.s) as c}<option value={c}>{c}</option>{/each}
+            {#each choices(f.s) as c}<option value={c}>{choice(f.names, c)}</option>{/each}
           </select>
         {:else if f.kind === "flag"}
           <input type="checkbox" checked={!!v} onchange={(e) => set(f.at, e.currentTarget.checked)} />
@@ -95,10 +114,12 @@
             onchange={(e) => secret(f.at, e.currentTarget.value)} />
         {:else if f.kind === "text"}
           <input type="text" value={v ?? ""} spellcheck="false" onchange={(e) => set(f.at, e.currentTarget.value)} />
+        {:else if f.kind === "lines"}
+          <textarea class="lines" spellcheck="false" rows="3" value={lines(v)} onchange={(e) => set(f.at, unlines(e.currentTarget.value))}></textarea>
         {:else}
           <textarea spellcheck="false" rows="4" value={JSON.stringify(v ?? null, null, 2)} onchange={(e) => json(f.at, e.currentTarget.value, e.currentTarget)}></textarea>
         {/if}
-        {#if note(f.at, f.s)}<small>{note(f.at, f.s)}</small>{/if}
+        {#if note(f.names, f.s)}<small>{note(f.names, f.s)}</small>{:else if f.kind === "lines"}<small>{t("settings-one-per-line")}</small>{/if}
         {#if from === "user" || from === "evolved"}
           <button type="button" class="btn quiet reset" onclick={() => reset(f.at)}>{t("settings-reset")}</button>
         {/if}

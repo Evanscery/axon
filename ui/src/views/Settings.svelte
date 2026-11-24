@@ -284,9 +284,9 @@
     </label>
     {#if app.advanced}
       {#each app.host?.plugins ?? [] as p (p.id)}
-        <details>
+        <details data-part={p.id}>
           <summary>
-            <span>{maybe(`part-${p.name}`) ?? p.id}{#if maybe(`part-${p.name}`)} <small class="muted id">{p.id}</small>{/if}</span>
+            <span>{part(p)}</span>
             <span class="small" class:bad={p.state !== "started"}>{t(`plugin-${p.state}`)}</span>
           </summary>
           <div class="inner stack">
@@ -334,7 +334,6 @@
   details:last-child { border-bottom: 1px solid var(--line); }
   summary { display: flex; justify-content: space-between; gap: 1rem; padding: 0.7rem 0; cursor: pointer; font-weight: 600; }
   summary .small { font-weight: 400; color: var(--muted); }
-  summary .id { font-weight: 400; font-size: var(--text-s); margin-left: 0.3rem; }
   summary .bad { color: var(--spike); }
   .inner { padding: 0.3rem 0 1.4rem; }
 </style>

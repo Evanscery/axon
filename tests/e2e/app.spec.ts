@@ -102,7 +102,7 @@ test("advanced settings show every part, and a change is kept as the user's", as
   await page.goto("/");
   await tab(page, "Settings");
   await page.getByText("Advanced settings").click();
-  const mcp = page.locator("details", { has: page.locator("summary .id", { hasText: /^mcp$/ }) });
+  const mcp = page.locator(`details[data-part="mcp"]`);
   await expect(mcp.locator("summary")).toContainText("Running");
   await mcp.locator("summary").click();
   const seconds = mcp.locator("label.field", { hasText: "Tool time limit (seconds)" });
@@ -112,7 +112,7 @@ test("advanced settings show every part, and a change is kept as the user's", as
 
   await page.reload();
   await tab(page, "Settings");
-  const again = page.locator("details", { has: page.locator("summary .id", { hasText: /^mcp$/ }) });
+  const again = page.locator(`details[data-part="mcp"]`);
   await again.locator("summary").click();
   const field = again.locator("label.field", { hasText: "Tool time limit (seconds)" });
   await expect(field.locator("input")).toHaveValue("30");

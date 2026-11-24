@@ -2,14 +2,19 @@
   import { onMount, tick } from "svelte";
   import { attempt } from "../lib/app.svelte";
   import { call, onEvent } from "../lib/host";
-  import { t } from "../lib/i18n.svelte";
+  import { maybe, t, time } from "../lib/i18n.svelte";
   import { explain, type Problem } from "../lib/problem";
   import { failing, troubleText } from "../lib/trouble";
   import ProblemNote from "./ProblemNote.svelte";
 
-  interface Line { role: "user" | "assistant"; text: string; steps?: string[]; failed?: Problem }
+  interface Line { role: "user" | "assistant"; text: string; steps?: string[]; failed?: Problem; stopped?: boolean }
+
+  interface Session { session: string; title: string; updated: number }
 
   let session = $state<string | null>(localStorage.getItem("axon.chat") || null);
+  /** Earlier conversations, newest first, for going back to one. */
+  let sessions = $state<Session[]>([]);
+  let listing = $state(false);
   let lines = $state<Line[]>([]);
   let draft = $state("");
   let busy = $state(false);
@@ -20,6 +25,28 @@
   async function bottom() {
     await tick();
     scroller?.scrollTo({ top: scroller.scrollHeight });
+  }
+
+  /** What a tool call did, in words: "remembered something about you", not memory.remember. */
+  const step = (capability: string) =>
+    maybe(`step-${capability.replace(/\./g, "-")}`) ?? maybe(`step-${capability.split(".")[0]}`) ?? t("step-other");
+
+  async function history() {
+    listing = !listing;
+    if (listing) sessions = (await attempt(() => call<Session[]>("agent.sessions", { kind: "chat", limit: 30 }))) ?? [];
+  }
+
+  async function pick(id: string) {
+    listing = false;
+    if (busy) return;
+    session = id;
+    localStorage.setItem("axon.chat", id);
+    lines = [];
+    await load();
+  }
+
+  async function stop() {
+    if (run) await attempt(() => call("agent.stop", { run }));
   }
 
   async function load() {
@@ -56,7 +83,7 @@
     run = null;
     lines.push({ role: "user", text: input }, { role: "assistant", text: "" });
     void bottom();
-    const result = await attempt(() => call<{ session: string; text: string; error?: string }>(
+    const result = await attempt(() => call<{ session: string; text: string; error?: string; end?: string }>(
       "agent.run", { kind: "chat", session: session ?? undefined, input, stream: true }));
     const last = lines.at(-1)!;
     if (result) {
@@ -64,6 +91,7 @@
       localStorage.setItem("axon.chat", result.session);
       last.text = result.text || last.text;
       if (result.error) last.failed = await why(result.error);
+      last.stopped = result.end === "stopped";
     } else if (!last.text) {
       lines.pop();
     }
@@ -101,8 +129,9 @@
       {/if}
       {#each lines as line}
         <div class={line.role}>
-          {#if line.steps?.length}<p class="steps small muted">{t("chat-used", { tools: [...new Set(line.steps)].join(", ") })}</p>{/if}
-          {#if line.text}<p>{line.text}</p>{:else if line.role === "assistant" && !line.failed}<p class="pulse" aria-label={t("chat-thinking")}><i></i></p>{/if}
+          {#if line.steps?.length}<p class="steps small muted">{[...new Set(line.steps.map(step))].join(" · ")}</p>{/if}
+          {#if line.text}<p>{line.text}</p>{:else if line.role === "assistant" && !line.failed && !line.stopped}<p class="pulse" aria-label={t("chat-thinking")}><i></i></p>{/if}
+          {#if line.stopped}<p class="small muted">{t("chat-stopped")}</p>{/if}
           {#if line.failed}<div class="failed" role="alert"><ProblemNote problem={line.failed} /></div>{/if}
         </div>
       {/each}
@@ -110,9 +139,26 @@
   </div>
   <form onsubmit={send}>
     <textarea rows="1" bind:value={draft} onkeydown={keys} placeholder={t("chat-placeholder")} aria-label={t("chat-placeholder")}></textarea>
-    <button class="btn primary" disabled={busy || !draft.trim()}>{t("chat-send")}</button>
-    {#if lines.length}<button type="button" class="btn quiet" disabled={busy} onclick={fresh}>{t("chat-new")}</button>{/if}
+    {#if busy}
+      <button type="button" class="btn" onclick={stop}>{t("chat-stop")}</button>
+    {:else}
+      <button class="btn primary" disabled={!draft.trim()}>{t("chat-send")}</button>
+    {/if}
+    <div class="more">
+      {#if lines.length}<button type="button" class="btn quiet" disabled={busy} onclick={fresh}>{t("chat-new")}</button>{/if}
+      <button type="button" class="btn quiet" aria-expanded={listing} onclick={history}>{t("chat-history")}</button>
+    </div>
   </form>
+  {#if listing}
+    <div class="sessions" role="dialog" aria-label={t("chat-history")}>
+      {#if sessions.length === 0}<p class="small muted">{t("chat-history-none")}</p>{/if}
+      {#each sessions as s (s.session)}
+        <button class="session" aria-current={s.session === session} disabled={busy} onclick={() => pick(s.session)}>
+          <span>{s.title || t("chat-untitled")}</span><span class="small muted">{time(s.updated)}</span>
+        </button>
+      {/each}
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -130,5 +176,17 @@
     width: min(100% - 2.5rem, var(--column)); margin: 0 auto; padding: 0.6rem 0 1rem;
     display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 0.5rem; align-items: end;
   }
+  .more { display: flex; gap: 0.2rem; }
+  .sessions {
+    width: min(100% - 2.5rem, var(--column)); margin: 0 auto 1rem; max-height: 40vh; overflow-y: auto;
+    display: grid; gap: 0.1rem; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); padding: 0.3rem;
+  }
+  .session {
+    display: flex; justify-content: space-between; gap: 1rem; text-align: start; border: 0; background: none;
+    padding: 0.45rem 0.6rem; border-radius: 6px; color: var(--ink); font: inherit; cursor: pointer;
+  }
+  .session span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .session span:last-child { flex: none; }
+  .session:hover, .session[aria-current="true"] { background: var(--stain-soft); }
   textarea { min-height: 2.6rem; max-height: 10rem; field-sizing: content; resize: none; }
 </style>

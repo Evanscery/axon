@@ -111,10 +111,18 @@ async fn woke() {
 
 /// Puts what the assistant wrote on the system's notification surface.
 #[cfg(desktop)]
-fn announce(app: Option<&AppHandle>, title: &str, body: &str, _urgency: &str) {
+fn announce(app: Option<&AppHandle>, title: &str, body: &str, urgency: &str) {
     use tauri_plugin_notification::NotificationExt;
     let Some(app) = app else { return };
-    if let Err(e) = app.notification().builder().title(title).body(body).show() {
+    // A summary waits in the app; only what needs the user now makes a sound.
+    if urgency == "digest" {
+        return;
+    }
+    let mut toast = app.notification().builder().title(title).body(body);
+    if urgency == "urgent" {
+        toast = toast.sound(if cfg!(windows) { "Reminder" } else { "message-new-instant" });
+    }
+    if let Err(e) = toast.show() {
         tracing::warn!(error = %e, "could not show the notification");
     }
 }

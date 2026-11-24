@@ -18,6 +18,9 @@ pub const TRANSCRIPT: &str = "agent.transcript";
 pub const DIGEST: &str = "agent.digest";
 /// `Recall` → `Vec<Snippet>`; model tool: search every past session.
 pub const RECALL: &str = "agent.recall";
+/// `Stop` → `{ stopped: bool }`: the user stops a run. It ends at once with what it has,
+/// `end: stopped`; `false` when no such run is going.
+pub const STOP: &str = "agent.stop";
 
 /// Payload `RunStarted`.
 pub const TOPIC_STARTED: &str = "agent.run.started";
@@ -108,6 +111,13 @@ pub enum RunEnd {
     /// Too many tool rounds.
     MaxSteps,
     Error,
+    /// The user stopped it.
+    Stopped,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Stop {
+    pub run: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]

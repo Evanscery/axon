@@ -145,7 +145,7 @@ async fn the_system_message_is_identical_between_runs_of_a_kind() {
 #[tokio::test]
 async fn prompts_are_native_in_each_language() {
     for (locale, system, verdict) in [
-        ("zh-CN", "你是 Axon，只为一个人工作的个人助理", "判断模型：now（把握 0.82）"),
+        ("zh-CN", "你是 Axon，只为一个人工作的个人助手", "判断模型：now（把握 0.82）"),
         ("ja", "あなたは Axon。一人のユーザーのためだけに働く", "判定モデル：now（確信度 0.82）"),
     ] {
         let k = kernel(FakeModel::new(|_, _| Ok(Reply::text(""))), locale, "").await;

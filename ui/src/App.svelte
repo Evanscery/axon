@@ -5,6 +5,7 @@
   import { t } from "./lib/i18n.svelte";
   import Setup from "./views/Setup.svelte";
   import ProblemNote from "./views/ProblemNote.svelte";
+  import Undo from "./views/Undo.svelte";
   import Briefs from "./views/Briefs.svelte";
   import Chat from "./views/Chat.svelte";
   import Calls from "./views/Calls.svelte";
@@ -76,6 +77,7 @@
         </button>
       {/each}
     </nav>
+    <Undo />
     <main>
       {#if app.error}
         <div class="error" role="alert">

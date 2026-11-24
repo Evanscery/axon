@@ -11,6 +11,9 @@ use axon_kernel::{async_trait, json, Ctx, Error, Kernel, Layer, Manifest, Plugin
 use axon_testkit::{FakeModel, Reply};
 use std::sync::{Arc, Mutex};
 
+/// A slow notification: tells the test it started (`.1`), then waits for `.0`.
+static SLOW: std::sync::LazyLock<(tokio::sync::Notify, tokio::sync::Notify)> = std::sync::LazyLock::new(Default::default);
+
 /// Stands in for the notify plugin: records what it was sent and by whom.
 #[derive(Clone, Default)]
 struct Outbox(Arc<Mutex<Vec<(String, Value)>>>);
@@ -31,6 +34,10 @@ impl Plugin for Outbox {
             async move {
                 if args.title == "boom" {
                     return Err(Error::plugin("notification channel is down"));
+                }
+                if args.title == "slow" {
+                    SLOW.1.notify_one();
+                    SLOW.0.notified().await;
                 }
                 sent.lock().unwrap().push((cx.caller.clone(), serde_json::to_value(&args)?));
                 Ok(json!({ "id": "n1", "padding": "x".repeat(args.body.len() * 50) }))
@@ -260,4 +267,32 @@ async fn the_transcript_shows_what_the_person_wrote_and_the_model_keeps_the_whol
     let found: Vec<Snippet> =
         serde_json::from_value(k.invoke(agent::RECALL, json!({ "query": "noon" }), "test").await.unwrap()).unwrap();
     assert!(found.is_empty(), "{found:?}");
+}
+
+#[tokio::test]
+async fn the_user_stops_a_run_and_it_ends_with_what_it_has() {
+    let model = FakeModel::new(|_, n| {
+        Ok(match n {
+            0 => Reply::call("notify_send", json!({ "title": "slow", "body": "..." })),
+            _ => Reply::text("never asked"),
+        })
+    });
+    let (k, _) = kernel(&model, "").await;
+    let mut started = k.subscribe(agent::TOPIC_STARTED);
+    let k = Arc::new(k);
+    let going = tokio::spawn({
+        let k = k.clone();
+        async move { run(&k, RunRequest { kind: RunKind::Wake, input: "x".into(), ..Default::default() }).await }
+    });
+    let id = started.recv().await.unwrap().payload["run"].as_str().unwrap().to_string();
+    SLOW.1.notified().await;
+    let out = k.invoke(agent::STOP, json!({ "run": id }), "ui").await.unwrap();
+    assert_eq!(out["stopped"], true);
+    SLOW.0.notify_one();
+
+    let res = going.await.unwrap();
+    assert_eq!(res.end, RunEnd::Stopped);
+    assert_eq!(model.calls().len(), 1, "the model is not asked again");
+    // A run that is over cannot be stopped.
+    assert_eq!(k.invoke(agent::STOP, json!({ "run": id }), "ui").await.unwrap()["stopped"], false);
 }
