@@ -32,6 +32,14 @@ light = "gemini-3.5-flash-lite"
 judge = "model"
 
 [[provider]]
+id = "openai"
+label = "OpenAI"
+keys = "https://platform.openai.com/api-keys"
+main = "gpt-6.2-sol"
+light = "gpt-6-luna"
+judge = "model"
+
+[[provider]]
 id = "openrouter"
 label = "OpenRouter"
 keys = "https://openrouter.ai/keys"

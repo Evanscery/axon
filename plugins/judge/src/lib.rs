@@ -62,6 +62,9 @@ pub struct JudgeConfig {
     /// on-device privacy modes.
     #[schemars(extend("x-level" = "advanced"))]
     pub location: Location,
+    /// `jev`: the user runs this server themselves, though its address is on the internet.
+    #[schemars(extend("x-level" = "advanced"))]
+    pub mine: bool,
     /// `model`: the gateway role that answers.
     #[schemars(extend("x-level" = "advanced"))]
     pub role: String,
@@ -83,6 +86,7 @@ impl Default for JudgeConfig {
             model: "typesafe/jev-1.13".into(),
             api_key: Secret,
             location: Location::ThirdParty,
+            mine: false,
             role: "judge".into(),
             timeout_ms: 8000,
             retries: 2,
@@ -115,6 +119,9 @@ impl Plugin for Judge {
             Ok(c) if c.backend == Backend::Local => Egress::None,
             Ok(c) => match c.location {
                 Location::ThirdParty => Egress::ThirdParty,
+                // As for a model provider: a server on the internet is a third party's
+                // unless the user says it is their own.
+                Location::SelfHosted if !c.mine && !Egress::nearby(&c.base_url) => Egress::ThirdParty,
                 Location::SelfHosted => Egress::UserEndpoint,
                 Location::Device => Egress::None,
             },

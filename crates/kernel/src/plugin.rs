@@ -49,6 +49,37 @@ impl Egress {
             Egress::ThirdParty
         }
     }
+
+    /// Whether an address is on this computer or the local network: loopback, private and
+    /// link-local addresses, shared (CGNAT, Tailscale) space, and local names.
+    pub fn nearby(url: &str) -> bool {
+        let rest = url.trim().split_once("://").map_or(url.trim(), |(_, r)| r);
+        let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+        let host = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
+        let host = match host.strip_prefix('[') {
+            Some(v6) => v6.split(']').next().unwrap_or_default(),
+            None => host.rsplit_once(':').filter(|(_, port)| port.chars().all(|c| c.is_ascii_digit())).map_or(host, |(h, _)| h),
+        }
+        .to_ascii_lowercase();
+        if host.is_empty() {
+            return false;
+        }
+        match host.parse::<std::net::IpAddr>() {
+            Ok(std::net::IpAddr::V4(ip)) => {
+                let [a, b, ..] = ip.octets();
+                ip.is_loopback() || ip.is_private() || ip.is_link_local() || (a == 100 && (64..128).contains(&b))
+            }
+            Ok(std::net::IpAddr::V6(ip)) => {
+                let first = ip.segments()[0];
+                ip.is_loopback() || (first & 0xfe00) == 0xfc00 || (first & 0xffc0) == 0xfe80
+            }
+            Err(_) => {
+                host == "localhost"
+                    || [".localhost", ".local", ".lan", ".home.arpa", ".internal", ".ts.net"].iter().any(|s| host.ends_with(s))
+                    || !host.contains('.')
+            }
+        }
+    }
 }
 
 /// How a plugin runs. Only `Native` exists in the first version; the others are named

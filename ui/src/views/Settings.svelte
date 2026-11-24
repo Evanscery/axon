@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { app, apply, attempt, plugin, setAdvanced } from "../lib/app.svelte";
-  import { onDevice, shell } from "../lib/host";
+  import { call, onDevice, shell } from "../lib/host";
   import { languages, locale, maybe, t } from "../lib/i18n.svelte";
   import Setup from "./Setup.svelte";
   import MailAccounts from "./MailAccounts.svelte";
@@ -29,6 +29,36 @@
   const held = $derived((app.host?.plugins ?? []).filter((p) => p.state === "refused" && p.why === "privacy"));
 
   const set = (id: string, path: string[], value: unknown) => attempt(() => apply([{ id, path, value }]));
+
+  // Privacy: what a mode lets run is decided by how far each part sends data.
+  const reach = ["none", "service", "user-endpoint", "third-party"];
+  const limit: Record<string, number> = { cloud: 3, "self-hosted": 2, "on-device": 1 };
+  const part = (p: { id: string; name: string }) => maybe(`part-${p.name}`) ?? p.id;
+  const and = (names: string[]) => new Intl.ListFormat(locale(), { type: "conjunction" }).format(names);
+  /** Whether this build can run a model on the device. */
+  let engine = $state<boolean | null>(null);
+  onMount(async () => {
+    if (plugin("local")?.state !== "started") return void (engine = false);
+    const list = await call<{ runnable: boolean }[]>("local.models").catch(() => []);
+    engine = list.length > 0 && list[0].runnable;
+  });
+  /** A stricter mode waiting for the user's word, with what it would stop. */
+  let asking = $state<{ mode: string; stops: string[]; mute: boolean } | null>(null);
+  function choose(mode: string) {
+    const stops = (app.host?.plugins ?? []).filter(
+      (p) => p.state === "started" && p.egress && reach.indexOf(p.egress) > limit[mode],
+    );
+    // Without a model it may use, the assistant cannot answer at all.
+    const mute = stops.some((p) => p.id === "models") || (mode === "on-device" && service?.provider === "device" && !engine);
+    if (stops.length || mute) asking = { mode, stops: stops.filter((p) => p.id !== "models").map(part), mute };
+    else void set("kernel", ["privacy"], mode);
+  }
+  async function switchMode() {
+    if (!asking) return;
+    const mode = asking.mode;
+    asking = null;
+    await set("kernel", ["privacy"], mode);
+  }
 
   /**
    * What depends on the device. `autostart`: the desktop app starts with the system.
@@ -185,13 +215,31 @@
     <h2>{t("settings-privacy")}</h2>
     <div class="sheet modes">
       {#each modes as mode}
-        <label>
-          <input type="radio" name="privacy" checked={app.host?.privacy === mode} onchange={() => set("kernel", ["privacy"], mode)} />
-          <span><strong>{t(`privacy-${mode}`)}</strong><small>{t(`privacy-${mode}-note`)}</small></span>
+        {@const blocked = mode === "on-device" && engine === false && app.host?.privacy !== mode}
+        <label class:off={blocked}>
+          <input
+            type="radio" name="privacy" disabled={blocked}
+            checked={(asking?.mode ?? app.host?.privacy) === mode}
+            onchange={() => choose(mode)}
+          />
+          <span>
+            <strong>{t(`privacy-${mode}`)}</strong><small>{t(`privacy-${mode}-note`)}</small>
+            {#if blocked}<small class="held">{t("privacy-no-engine")}</small>{/if}
+          </span>
         </label>
       {/each}
+      {#if asking}
+        <div class="ask" role="alertdialog" aria-label={t(`privacy-${asking.mode}`)}>
+          {#if asking.mute}<p><strong>{t("privacy-ask-mute")}</strong></p>{/if}
+          {#if asking.stops.length}<p>{t("privacy-ask-stops", { names: and(asking.stops) })}</p>{/if}
+          <div class="row">
+            <button class="btn primary" onclick={switchMode}>{t("privacy-ask-switch", { mode: t(`privacy-${asking.mode}`) })}</button>
+            <button class="btn quiet" onclick={() => (asking = null)}>{t("cancel")}</button>
+          </div>
+        </div>
+      {/if}
       {#if held.length}
-        <p class="small held">{t("privacy-held", { names: held.map((p) => p.id).join(", ") })}</p>
+        <p class="small held">{t("privacy-held", { names: and(held.map(part)) })}</p>
       {/if}
     </div>
   </section>
@@ -268,7 +316,11 @@
   .modes input, .advanced input { margin-top: 0.35rem; accent-color: var(--stain); }
   .modes span, .advanced span { display: grid; }
   .modes small, .advanced small { color: var(--muted); font-size: var(--text-s); }
-  .held { color: var(--spike); overflow-wrap: anywhere; }
+  .held, .modes small.held { color: var(--spike); overflow-wrap: anywhere; }
+  .modes label.off { cursor: default; }
+  .modes label.off strong { color: var(--muted); }
+  .ask { display: grid; gap: 0.5rem; background: var(--spike-soft); border-left: 3px solid var(--spike); border-radius: 6px; padding: 0.7rem 0.9rem; }
+  .ask p { margin: 0; }
   .log { margin: 0; max-height: 22rem; overflow: auto; padding: 0.7rem; border: 1px solid var(--line); border-radius: 6px; font-size: 0.72rem; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
   details { border-top: 1px solid var(--line); }
   details:last-child { border-bottom: 1px solid var(--line); }
