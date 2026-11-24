@@ -4,6 +4,7 @@
   import { onEvent } from "./lib/host";
   import { t } from "./lib/i18n.svelte";
   import Setup from "./views/Setup.svelte";
+  import ProblemNote from "./views/ProblemNote.svelte";
   import Briefs from "./views/Briefs.svelte";
   import Chat from "./views/Chat.svelte";
   import Calls from "./views/Calls.svelte";
@@ -55,7 +56,7 @@
 {#if !app.host}
   <main class="boot">
     {#if app.error}
-      <p>{app.error}</p>
+      <ProblemNote problem={app.error} />
       <button class="btn" onclick={() => attempt(refresh)}>{t("retry")}</button>
     {/if}
   </main>
@@ -78,8 +79,8 @@
     <main>
       {#if app.error}
         <div class="error" role="alert">
-          <p>{app.error}</p>
-          <button class="btn quiet" onclick={() => (app.error = "")}>{t("dismiss")}</button>
+          <ProblemNote problem={app.error} />
+          <button class="btn quiet dismiss" onclick={() => (app.error = null)}>{t("dismiss")}</button>
         </div>
       {/if}
       {#if app.tab === "briefs"}<Briefs />
@@ -110,6 +111,8 @@
     justify-content: space-between; background: var(--spike-soft); border-left: 3px solid var(--spike);
     border-radius: 6px; padding: 0.6rem 0.6rem 0.6rem 0.9rem; font-size: var(--text-m); overflow-wrap: anywhere;
   }
+  .error > :global(.problem-note) { flex: 1; }
+  .dismiss { white-space: nowrap; flex: none; }
 
   @media (max-width: 46rem) {
     .shell { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; }

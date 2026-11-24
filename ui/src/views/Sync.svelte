@@ -5,9 +5,10 @@
   import { apply, attempt, plugin } from "../lib/app.svelte";
   import { call, onEvent } from "../lib/host";
   import { t } from "../lib/i18n.svelte";
+  import ProblemNote from "./ProblemNote.svelte";
 
   interface Status {
-    configured: boolean; connected: boolean; last?: number; error?: string;
+    configured: boolean; connected: boolean; last?: number; error?: string; problem?: string;
     collections: string[]; devices: { name: string; seen: number }[];
   }
   type Storage = "none" | "folder" | "webdav";
@@ -19,6 +20,12 @@
   let join = $state({ password: "", recovery: "", forgot: false });
   let recovery = $state<string | null>(null);
   let busy = $state(false);
+
+  /** The last trouble, in words, with the plugin's own under the details. */
+  const trouble = $derived(
+    status?.error ? { text: t(`sync-problem-${status.problem ?? "other"}`), detail: status.error } : null,
+  );
+  const gone = $derived(status?.problem === "vault_gone");
 
   async function load() {
     status = (await attempt(() => call<Status>("sync.status"))) ?? null;
@@ -146,7 +153,8 @@
   {:else if !status.connected}
     <p class="small muted where">{place}</p>
     <form class="stack" onsubmit={connect}>
-      <p class="small">{t("sync-join-note")}</p>
+      {#if trouble}<div class="small bad"><ProblemNote problem={trouble} /></div>{/if}
+      <p class="small">{gone ? t("sync-rebuild-note") : t("sync-join-note")}</p>
       <label class="field">
         <span>{join.forgot ? t("sync-new-password") : t("sync-password")}</span>
         <input type="password" bind:value={join.password} required minlength="8" autocomplete="new-password" />
@@ -157,13 +165,14 @@
           <input type="text" bind:value={join.recovery} required spellcheck="false" autocomplete="off" />
         </label>
       {/if}
-      {#if status.error}<p class="small bad">{status.error}</p>{/if}
       <div class="row">
-        <button class="btn primary" disabled={busy}>{busy ? t("sync-working") : t("sync-join")}</button>
-        <button type="button" class="btn quiet" onclick={() => (join.forgot = !join.forgot)}>
-          {join.forgot ? t("sync-remembered") : t("sync-forgot")}
-        </button>
-        <button type="button" class="btn quiet" onclick={change}>{t("settings-change")}</button>
+        <button class="btn primary" disabled={busy}>{busy ? t("sync-working") : gone ? t("sync-rebuild") : t("sync-join")}</button>
+        {#if !gone}
+          <button type="button" class="btn quiet" onclick={() => (join.forgot = !join.forgot)}>
+            {join.forgot ? t("sync-remembered") : t("sync-forgot")}
+          </button>
+        {/if}
+        <button type="button" class={gone ? "btn" : "btn quiet"} onclick={change}>{gone ? t("sync-elsewhere") : t("settings-change")}</button>
       </div>
     </form>
   {:else}
@@ -174,7 +183,7 @@
       </div>
       <button class="btn" onclick={now} disabled={busy}>{busy ? t("sync-working") : t("sync-now")}</button>
     </div>
-    {#if status.error}<p class="small bad">{status.error}</p>{/if}
+    {#if trouble}<div class="small bad"><ProblemNote problem={trouble} /></div>{/if}
     {#if status.devices.length}
       <p class="small muted">{t("sync-devices", { names: status.devices.map((d) => d.name).join(", ") })}</p>
     {:else}

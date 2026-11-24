@@ -24,7 +24,7 @@
 mod crypto;
 pub mod remote;
 
-use axon_contracts::sync::{self, Apply, Connect, Connected, Device, Item, Round, Status};
+use axon_contracts::sync::{self, Apply, Connect, Connected, Device, Item, Problem, Round, Status};
 use axon_kernel::capability::FnCapability;
 use axon_kernel::envelope::now_ms;
 use axon_kernel::{async_trait, Ctx, Egress, Error, Manifest, Plugin, Result, Secret, Value};
@@ -377,11 +377,7 @@ impl Engine {
         };
         if Some(&id) != self.kv("vault")?.as_ref() {
             self.forget()?;
-            return Err(if id.is_empty() {
-                "the vault is gone from the storage: join again".into()
-            } else {
-                "the storage holds another vault: join it".into()
-            });
+            return Err(if id.is_empty() { VAULT_GONE.into() } else { OTHER_VAULT.into() });
         }
         // A copy of this device (restored from a backup) wrote on: carry on as a new one.
         let hp = head_path(&s.device);
@@ -574,7 +570,7 @@ impl Engine {
         let (header, master, recovery, created) = match remote.get(VAULT).await? {
             None => {
                 if remote.list("").await?.iter().any(|e| e.name == "devices") {
-                    return Err("this storage has a vault's devices but no vault.json: choose an empty folder".into());
+                    return Err(NOT_EMPTY.into());
                 }
                 let (password, id, now) = (c.password.clone(), new_device(), now_ms());
                 let (h, mk, code) = tokio::task::spawn_blocking(move || crypto::create(&password, id, now))
@@ -660,6 +656,7 @@ impl Engine {
             configured: self.cfg.storage != Storage::None,
             connected: self.connected(),
             last: self.kv("last")?.and_then(|s| s.parse().ok()),
+            problem: self.kv("error")?.map(|e| problem(&e)),
             error: self.kv("error")?,
             collections: self.collections.lock().unwrap().clone(),
             devices,
@@ -683,6 +680,25 @@ impl Engine {
             let _ = self.ctx.emit(sync::TOPIC_ROUND, serde_json::to_value(st).unwrap_or_default());
         }
         result
+    }
+}
+
+const VAULT_GONE: &str = "the vault is gone from the storage: join again";
+const OTHER_VAULT: &str = "the storage holds another vault: join it";
+const NOT_EMPTY: &str = "this storage has a vault's devices but no vault.json: choose an empty folder";
+
+/// What kind of trouble an error of this plugin is.
+fn problem(error: &str) -> Problem {
+    match error {
+        VAULT_GONE => Problem::VaultGone,
+        OTHER_VAULT => Problem::OtherVault,
+        NOT_EMPTY => Problem::NotEmpty,
+        "wrong password" => Problem::WrongPassword,
+        "wrong recovery code" | "that is not a recovery code" => Problem::WrongRecovery,
+        e if e.starts_with("the password needs") => Problem::ShortPassword,
+        e if e.starts_with("WebDAV") || e.contains("the folder") || e.starts_with("no folder") => Problem::Storage,
+        e if e.contains("does not open") || e.contains("damaged") || e.contains("not a file of this vault") => Problem::Damaged,
+        _ => Problem::Other,
     }
 }
 
@@ -740,7 +756,14 @@ impl Plugin for Sync {
         ctx.provide(FnCapability::new(sync::CONNECT, "Join this device to the storage's vault", move |c: Connect, _cx| {
             let (e, w) = (e.clone(), w.clone());
             async move {
-                let done = e.connect(c).await.map_err(Error::Plugin)?;
+                // Kept like a round's error, so the status says what to do about it.
+                let done = match e.connect(c).await {
+                    Ok(done) => done,
+                    Err(why) => {
+                        let _ = e.set_kv("error", Some(&why));
+                        return Err(Error::Plugin(why));
+                    }
+                };
                 w.notify_one();
                 Ok(serde_json::to_value(done)?)
             }

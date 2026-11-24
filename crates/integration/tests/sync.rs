@@ -3,7 +3,7 @@
 
 use axon_contracts::memory::{self, State};
 use axon_contracts::skills;
-use axon_contracts::sync::{self, Connected, Round, Status};
+use axon_contracts::sync::{self, Connected, Problem, Round, Status};
 use axon_kernel::config::LAYER_DEFAULT;
 use axon_kernel::{Kernel, Layer, MemorySecrets, Store};
 use axon_sync::Sync;
@@ -71,6 +71,10 @@ async fn write_skill(k: &Kernel, name: &str, body: &str) {
 
 async fn now(k: &Kernel) -> Round {
     serde_json::from_value(k.invoke(sync::NOW, json!({}), "ui").await.unwrap()).unwrap()
+}
+
+async fn status_of(k: &Kernel) -> Status {
+    serde_json::from_value(k.invoke(sync::STATUS, json!({}), "ui").await.unwrap()).unwrap()
 }
 
 async fn connect(k: &Kernel, password: &str, recovery: Option<&str>) -> Result<Connected, String> {
@@ -166,6 +170,16 @@ async fn devices_settle_on_the_same_memory_and_skills_through_a_folder() {
     let mut names: Vec<_> = status.devices.iter().map(|d| d.name.as_str()).collect();
     names.sort();
     assert_eq!(names, ["Desk", "Phone"]);
+    // A failed joining is kept with what kind of trouble it is.
+    assert_eq!(status_of(&b).await.problem, Some(Problem::WrongPassword));
+    // The storage emptied under the vault: said so, and this device may build it anew.
+    std::fs::remove_dir_all(&dir.0).unwrap();
+    std::fs::create_dir_all(&dir.0).unwrap();
+    assert!(c.invoke(sync::NOW, json!({}), "ui").await.is_err());
+    let st = status_of(&c).await;
+    assert_eq!((st.connected, st.problem), (false, Some(Problem::VaultGone)));
+    assert!(connect(&c, "fresh start", None).await.unwrap().created);
+    assert_eq!(status_of(&c).await.problem, None);
     for k in [a, b, c] {
         k.stop().await;
     }
