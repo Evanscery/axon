@@ -1,5 +1,6 @@
 import { rpc } from "./host";
 import { setLocale } from "./i18n.svelte";
+import { explain, type Problem } from "./problem";
 
 export interface PluginState {
   id: string;
@@ -30,7 +31,7 @@ export const app = $state({
   host: null as HostState | null,
   tab: "briefs" as Tab,
   /** What went wrong last, shown until dismissed. */
-  error: "",
+  error: null as Problem | null,
   advanced: localStorage.getItem("axon.advanced") === "1",
   /** The first-run setup stays on screen until its model answered or the user went on. */
   welcoming: false,
@@ -72,10 +73,10 @@ export async function setup(params: Record<string, unknown>) {
 /** Runs something the user asked for and shows the reason if it fails. */
 export async function attempt<T>(work: () => Promise<T>): Promise<T | undefined> {
   try {
-    app.error = "";
+    app.error = null;
     return await work();
-  } catch (e: any) {
-    app.error = e?.message ?? String(e);
+  } catch (e) {
+    app.error = explain(e);
     return undefined;
   }
 }

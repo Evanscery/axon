@@ -94,12 +94,34 @@ pub struct Status {
     pub last: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// What kind of trouble `error` is, for the user's next step.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub problem: Option<Problem>,
     /// What takes part: the participants' namespaces.
     #[serde(default)]
     pub collections: Vec<String>,
     /// The other devices that wrote to the vault.
     #[serde(default)]
     pub devices: Vec<Device>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Problem {
+    /// The vault this device joined is no longer in the storage (emptied or moved).
+    VaultGone,
+    /// The storage now holds a different vault.
+    OtherVault,
+    /// The folder has a vault's device files but no vault: not one to start a vault in.
+    NotEmpty,
+    WrongPassword,
+    WrongRecovery,
+    ShortPassword,
+    /// The folder or the WebDAV server could not be read or written.
+    Storage,
+    /// A file of the vault does not open: changed or damaged.
+    Damaged,
+    Other,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]

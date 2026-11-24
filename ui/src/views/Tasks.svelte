@@ -16,6 +16,8 @@
   let models = $state<Failing[]>([]);
   let loaded = $state(false);
   let adding = $state(false);
+  /** Common repeats, so nobody has to write a cron expression for them. */
+  const PATTERNS = [["weekdays", "0 8 * * 1-5"], ["daily", "0 21 * * *"], ["monday", "0 9 * * 1"], ["monthly", "0 9 1 * *"]] as const;
   let form = $state({ title: "", kind: "at", at: "", every: 60, cron: "0 8 * * 1-5", prompt: "" });
 
   async function load() {
@@ -100,7 +102,14 @@
           <label class="field"><span>{t("tasks-pattern")}</span><input type="text" bind:value={form.cron} required spellcheck="false" /></label>
         {/if}
       </div>
-      {#if form.kind === "cron"}<p class="small muted">{t("tasks-pattern-note")}</p>{/if}
+      {#if form.kind === "cron"}
+        <div class="row patterns" role="group" aria-label={t("tasks-pattern-common")}>
+          {#each PATTERNS as [key, cron]}
+            <button type="button" class="btn quiet" aria-pressed={form.cron === cron} onclick={() => (form.cron = cron)}>{t(`tasks-pattern-${key}`)}</button>
+          {/each}
+        </div>
+        <p class="small muted">{t("tasks-pattern-note")}</p>
+      {/if}
       <div class="row">
         <button class="btn primary">{t("tasks-save")}</button>
         <button type="button" class="btn quiet" onclick={() => (adding = false)}>{t("cancel")}</button>
@@ -158,4 +167,6 @@
   .prompt { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-m); }
   li .row { margin-inline: -0.5rem; gap: 0; }
   @media (max-width: 30rem) { .when { grid-template-columns: 1fr; } }
+  .patterns { flex-wrap: wrap; gap: 0.3rem; }
+  .patterns button[aria-pressed="true"] { color: var(--ink); background: var(--stain-soft); }
 </style>

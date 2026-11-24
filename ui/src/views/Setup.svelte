@@ -4,6 +4,7 @@
   import { openLink, rpc } from "../lib/host";
   import { languages, locale, t } from "../lib/i18n.svelte";
   import OnDevice from "./OnDevice.svelte";
+  import ProblemNote from "./ProblemNote.svelte";
   import { check, troubleText, type Checked } from "../lib/trouble";
 
   interface Preset {
@@ -81,7 +82,7 @@
         <h1>{t("setup-title")}</h1>
         <p class="muted">{t("setup-lead")}</p>
       </header>
-      {#if app.error}<p class="problem" role="alert">{app.error}</p>{/if}
+      {#if app.error}<div class="problem" role="alert"><ProblemNote problem={app.error} /></div>{/if}
     {/if}
 
     <fieldset>
