@@ -1,6 +1,6 @@
 //! The gateway against canned provider replies. Nothing leaves the process.
 
-use axon_contracts::models::{self, ChatRequest, ChatResponse, Message, RoleInfo, Stop, ToolCall, ToolSpec};
+use axon_contracts::models::{self, ChatRequest, ChatResponse, Checked, Health, Message, RoleInfo, Stop, ToolCall, ToolSpec, Trouble};
 use axon_kernel::config::LAYER_DEFAULT;
 use axon_kernel::{json, Kernel, Layer, Value};
 use axon_models::Models;
@@ -178,6 +178,45 @@ async fn a_rejected_key_is_not_retried_and_the_error_names_every_attempt() {
     let err = chat(&k, &request()).await.unwrap_err().to_string();
     assert_eq!(http.requests().len(), 2);
     assert!(err.contains("ds/ds-chat") && err.contains("claude/claude-x"), "{err}");
+}
+
+async fn health(k: &Kernel) -> Health {
+    serde_json::from_value(k.invoke(models::HEALTH, json!({}), "ui").await.unwrap()).unwrap()
+}
+
+#[tokio::test]
+async fn a_failing_provider_is_kept_with_why_until_it_works_and_a_check_asks_once() {
+    use rig_core::http_client::StatusCode;
+    let http = SequencedHttpClient::new([
+        // chat: the key is refused, the fallback has no credit left.
+        MockHttpResponse::error(StatusCode::UNAUTHORIZED, "invalid api key"),
+        MockHttpResponse::error(StatusCode::PAYMENT_REQUIRED, "insufficient balance"),
+        // check: once, no retry, no fallback.
+        MockHttpResponse::error(StatusCode::TOO_MANY_REQUESTS, "slow down"),
+        // check again: it works, and ds is well again.
+        openai_reply(json!("OK"), Value::Null, "stop"),
+    ]);
+    let k = kernel(&http, "cloud", "ds").await;
+    let mut changed = k.subscribe(models::TOPIC_HEALTH);
+    assert!(health(&k).await.failing.is_empty());
+
+    chat(&k, &request()).await.unwrap_err();
+    let h = health(&k).await;
+    let why: Vec<_> = h.failing.iter().map(|f| (f.provider.as_str(), f.trouble)).collect();
+    assert!(why.contains(&("ds", Trouble::Key)) && why.contains(&("claude", Trouble::Quota)), "{why:?}");
+    assert!(h.failing.iter().any(|f| f.detail.contains("invalid api key")));
+    assert_eq!(changed.recv().await.unwrap().topic, models::TOPIC_HEALTH);
+
+    let c: Checked = serde_json::from_value(k.invoke(models::CHECK, json!({}), "ui").await.unwrap()).unwrap();
+    assert_eq!((c.ok, c.provider.as_str(), c.trouble), (false, "ds", Some(Trouble::Busy)));
+    assert_eq!(http.requests().len(), 3, "a check is not retried and does not fall back");
+
+    let c: Checked = serde_json::from_value(k.invoke(models::CHECK, json!({ "role": "chat" }), "ui").await.unwrap()).unwrap();
+    assert!(c.ok, "{c:?}");
+    let body: Value = serde_json::from_slice(&http.requests()[3].body).unwrap();
+    assert_eq!(body["max_tokens"], 16);
+    let left: Vec<_> = health(&k).await.failing.into_iter().map(|f| f.provider).collect();
+    assert_eq!(left, ["claude"]);
 }
 
 #[tokio::test]

@@ -1,4 +1,4 @@
-use axon_contracts::models::{Spent, SpendQuery, SpendReport};
+use axon_contracts::models::{Failing, Spent, SpendQuery, SpendReport, Trouble};
 use axon_contracts::Usage;
 use axon_kernel::{Result, Store};
 use rusqlite::params;
@@ -21,6 +21,14 @@ pub fn migrate(store: &Store) -> Result<()> {
             ms       INTEGER NOT NULL
         );
         CREATE INDEX models_ledger_ts ON models_ledger (ts);
+        ", "
+        CREATE TABLE models_failing (
+            provider TEXT PRIMARY KEY,
+            model    TEXT NOT NULL,
+            trouble  TEXT NOT NULL,
+            detail   TEXT NOT NULL,
+            ts       INTEGER NOT NULL
+        );
         "],
     )
 }
@@ -66,5 +74,39 @@ pub fn spend(store: &Store, q: &SpendQuery, since: i64) -> Result<SpendReport> {
                 })
             },
         )?)
+    })
+}
+
+/// Keeps a provider's last failure.
+pub fn failed(store: &Store, f: &Failing) -> Result<()> {
+    let trouble = serde_json::to_value(f.trouble)?.as_str().unwrap_or("other").to_string();
+    store.with(|c| {
+        c.execute(
+            "INSERT OR REPLACE INTO models_failing (provider, model, trouble, detail, ts) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![f.provider, f.model, trouble, f.detail, f.ts],
+        )?;
+        Ok(())
+    })
+}
+
+/// Clears a provider that works again; whether it was failing.
+pub fn recovered(store: &Store, provider: &str) -> Result<bool> {
+    store.with(|c| Ok(c.execute("DELETE FROM models_failing WHERE provider = ?1", [provider])? > 0))
+}
+
+/// Newest first.
+pub fn failing(store: &Store) -> Result<Vec<Failing>> {
+    store.with(|c| {
+        let mut stmt = c.prepare("SELECT provider, model, trouble, detail, ts FROM models_failing ORDER BY ts DESC")?;
+        let rows = stmt.query_map([], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?, r.get::<_, i64>(4)?))
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (provider, model, trouble, detail, ts) = row?;
+            let trouble: Trouble = serde_json::from_value(serde_json::Value::String(trouble)).unwrap_or_default();
+            out.push(Failing { provider, model, trouble, detail, ts });
+        }
+        Ok(out)
     })
 }

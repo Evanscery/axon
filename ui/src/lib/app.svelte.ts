@@ -32,6 +32,8 @@ export const app = $state({
   /** What went wrong last, shown until dismissed. */
   error: "",
   advanced: localStorage.getItem("axon.advanced") === "1",
+  /** The first-run setup stays on screen until its model answered or the user went on. */
+  welcoming: false,
 });
 
 function take(state: HostState) {

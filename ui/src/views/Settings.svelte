@@ -16,6 +16,7 @@
   import Push from "./Push.svelte";
   import SchemaForm from "./SchemaForm.svelte";
   import OnDevice from "./OnDevice.svelte";
+  import ModelCheck from "./ModelCheck.svelte";
 
   const modes = ["cloud", "self-hosted", "on-device"] as const;
 
@@ -167,6 +168,7 @@
           <p>{service?.provider === "device" ? t("setup-device") : service?.provider}{" "}<span class="muted">{service?.model}</span></p>
           <button class="btn" onclick={() => (changing = true)}>{t("settings-change")}</button>
         </div>
+        <ModelCheck provider={service?.provider} />
       {/if}
     </div>
   </section>

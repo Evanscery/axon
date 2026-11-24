@@ -59,7 +59,7 @@
       <button class="btn" onclick={() => attempt(refresh)}>{t("retry")}</button>
     {/if}
   </main>
-{:else if !app.host.ready}
+{:else if !app.host.ready || app.welcoming}
   <Setup />
 {:else}
   <div class="shell">

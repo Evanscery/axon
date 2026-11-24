@@ -22,7 +22,11 @@ struct Setup {
 }
 
 async fn start(store: Store, clock: Arc<AtomicI64>) -> Setup {
-    let agent = FakeAgent::new(|_| Scripted::default());
+    // A task whose prompt says "fail" fails as a run without a working key would.
+    let agent = FakeAgent::new(|r| Scripted {
+        error: r.input.contains("fail").then(|| "models: role chat failed: ds/ds-chat: status 401".to_string()),
+        ..Scripted::default()
+    });
     let (a, c) = (agent.clone(), clock.clone());
     let k = Kernel::builder()
         .store(store)
@@ -99,6 +103,43 @@ async fn a_one_shot_task_runs_the_model_once_when_it_is_due() {
     let f: Fired = serde_json::from_value(fired.recv().await.unwrap().payload.clone()).unwrap();
     assert_eq!((f.id, f.late), (t.id.unwrap(), false));
     assert!(s.list().await.is_empty(), "a one-shot task is gone once it fired");
+}
+
+#[tokio::test]
+async fn a_failed_task_stays_with_why_and_running_it_again_clears_that() {
+    let s = setup().await;
+    let mut changed = s.k.subscribe(schedule::TOPIC_CHANGED);
+    let t = s.add("ui", json!({ "title": "Brief", "when": { "in": 1 }, "prompt": "fail: summarise the news" })).await.unwrap();
+    let every = s.add("ui", json!({ "title": "Inbox", "when": { "every": 30 }, "prompt": "fail: look at the inbox" })).await.unwrap();
+    s.clock.fetch_add(MINUTE, Ordering::SeqCst);
+    s.runs(1).await;
+    let mut kept = Vec::new();
+    for _ in 0..100 {
+        kept = s.list().await;
+        if kept.iter().any(|x| x.failed.is_some()) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let one = kept.iter().find(|x| x.id == t.id).expect("a failed one-shot task is kept");
+    let told: Task = serde_json::from_value(changed.recv().await.unwrap().payload.clone()).unwrap();
+    assert_eq!(told.id, t.id);
+    assert!(one.paused && one.next.is_none());
+    assert!(one.failed.as_ref().unwrap().reason.contains("401"), "{one:?}");
+
+    // Run again: added anew, the failure is cleared and it fires.
+    let again = s.add("ui", json!({ "id": t.id, "title": "Brief", "when": { "in": 1 }, "prompt": "summarise the news" })).await.unwrap();
+    assert!(again.failed.is_none() && !again.paused);
+    s.clock.fetch_add(MINUTE, Ordering::SeqCst);
+    s.runs(2).await;
+    let left: Vec<_> = s.list().await.into_iter().map(|x| x.id).collect();
+    assert_eq!(left, [every.id.clone()], "the one-shot went through and is gone");
+
+    // A repeating task carries its last failure, and loses it once a run works.
+    s.clock.fetch_add(29 * MINUTE, Ordering::SeqCst);
+    s.runs(3).await;
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert!(s.list().await[0].failed.is_some());
 }
 
 #[tokio::test]

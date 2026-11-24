@@ -4,6 +4,7 @@
   import { openLink, rpc } from "../lib/host";
   import { languages, locale, t } from "../lib/i18n.svelte";
   import OnDevice from "./OnDevice.svelte";
+  import { check, troubleText, type Checked } from "../lib/trouble";
 
   interface Preset {
     id: string;
@@ -20,6 +21,8 @@
   let address = $state("http://127.0.0.1:11434/v1");
   let model = $state("");
   let busy = $state(false);
+  /** The service did not answer the test: why, until the user changes something or goes on. */
+  let failed = $state<Checked | null>(null);
 
   const chosen = $derived(presets.find((p) => p.id === provider));
   const own = $derived(provider === "own");
@@ -38,6 +41,11 @@
     await attempt(() => apply([{ id: "kernel", path: ["locale"], value: code }]));
   }
 
+  function finish() {
+    app.welcoming = false;
+    done();
+  }
+
   async function start(e: SubmitEvent) {
     e.preventDefault();
     busy = true;
@@ -46,11 +54,17 @@
       : own
         ? { provider, base_url: address.trim(), main: model.trim(), api_key: key }
         : { provider, api_key: key };
+    failed = null;
+    if (!embedded) app.welcoming = true;
     await attempt(async () => {
       await setup(params);
       key = "";
-      done();
+      // One word from the model: a wrong key or address shows here, not in the first chat.
+      const answer = await check().catch((e) => ({ ok: false, provider, model: "", detail: e?.message ?? String(e) }) as Checked);
+      if (answer.ok) finish();
+      else failed = answer;
     });
+    if (!failed) app.welcoming = false;
     busy = false;
   }
 </script>
@@ -112,7 +126,15 @@
     </label>
     {/if}
 
-    <div><button class="btn primary" disabled={!complete || busy}>{embedded ? t("save") : t("setup-start")}</button></div>
+    {#if failed}
+      <div class="problem" role="alert">
+        <p>{t("check-failed")} {troubleText(failed.trouble)}</p>
+        {#if failed.detail}<details><summary>{t("details")}</summary><p class="small">{failed.detail}</p></details>{/if}
+        <p class="small">{t("check-fix")}</p>
+        <button type="button" class="btn quiet" onclick={() => { failed = null; finish(); }}>{t("check-anyway")}</button>
+      </div>
+    {/if}
+    <div><button class="btn primary" disabled={!complete || busy}>{busy ? t("check-busy") : embedded ? t("save") : t("setup-start")}</button></div>
   </form>
 </div>
 
@@ -121,6 +143,8 @@
   .page form { width: min(100%, 30rem); margin-inline: auto; gap: 1.4rem; }
   .langs { gap: 0; margin-inline: -0.5rem; }
   .langs .on { color: var(--ink); font-weight: 600; }
+  .problem p { margin: 0 0 0.3rem; }
+  .problem summary { cursor: pointer; font-size: var(--text-s); }
   .problem { background: var(--spike-soft); border-left: 3px solid var(--spike); border-radius: 6px; padding: 0.6rem 0.9rem; overflow-wrap: anywhere; }
   fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
   legend { padding: 0; font-size: var(--text-s); font-weight: 600; margin-bottom: 0.4rem; }

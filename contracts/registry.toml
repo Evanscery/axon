@@ -165,6 +165,12 @@ status = "implemented"
 note = "Spent"
 
 [[topic]]
+id = "models.health_changed"
+owner = "models"
+status = "implemented"
+note = "Health: a provider failed (key, quota, busy, model, unreachable, privacy, other) or works again"
+
+[[topic]]
 id = "agent.run.started"
 owner = "agent"
 status = "implemented"
@@ -211,6 +217,12 @@ id = "schedule.fired"
 owner = "scheduler"
 status = "implemented"
 note = "Fired"
+
+[[topic]]
+id = "schedule.changed"
+owner = "scheduler"
+status = "implemented"
+note = "Task: a fired task's outcome was kept on it (failed with why, or works again)"
 
 [[topic]]
 id = "schedule.next"
@@ -316,6 +328,18 @@ id = "models.spend"
 owner = "models"
 status = "implemented"
 note = "SpendQuery -> SpendReport"
+
+[[capability]]
+id = "models.health"
+owner = "models"
+status = "implemented"
+note = "{} -> Health: providers whose last call failed, and why"
+
+[[capability]]
+id = "models.check"
+owner = "models"
+status = "implemented"
+note = "Check{role} -> Checked: one word from the role's model, no retries or fallback; for setting a model up"
 
 [[capability]]
 id = "judge.decide"

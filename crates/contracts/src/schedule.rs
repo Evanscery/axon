@@ -18,6 +18,8 @@ pub const CHECK: &str = "schedule.check";
 
 /// Payload `Fired`.
 pub const TOPIC_FIRED: &str = "schedule.fired";
+/// Payload `Task`: how a fired task went was kept on it (it failed, or works again).
+pub const TOPIC_CHANGED: &str = "schedule.changed";
 /// Payload `Next`: the soonest due time changed. The shell wakes the device then.
 pub const TOPIC_NEXT: &str = "schedule.next";
 
@@ -83,6 +85,17 @@ pub struct Task {
     /// Last time it fired.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last: Option<i64>,
+    /// Filled in by the scheduler: the last run failed. A one-shot task that failed is
+    /// kept, paused, so the user sees it and can run it again. Adding it again clears this.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failed: Option<Failed>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Failed {
+    pub ts: i64,
+    /// What went wrong, as the failing part said it.
+    pub reason: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
