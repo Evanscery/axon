@@ -17,7 +17,7 @@ async function calm(page: Page) {
 
 test("the wizard sets up the user's own model server", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Choose the model Axon thinks with" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Choose a model service" })).toBeVisible();
   const start = page.getByRole("button", { name: "Start" });
   await page.locator(".choices label", { hasText: "My own server" }).click();
   await expect(start).toBeDisabled();
@@ -25,15 +25,15 @@ test("the wizard sets up the user's own model server", async ({ page }) => {
   await page.getByLabel("Model name").fill("fake-model");
   await start.click();
   // Set up: the app opens on its briefs, empty for now.
-  await expect(page.getByText(/Nothing to report yet/)).toBeVisible();
+  await expect(page.getByText("No briefs yet")).toBeVisible();
   await calm(page);
 });
 
 test("a conversation is answered through the model, in pieces", async ({ page }) => {
   await page.goto("/");
   await tab(page, "Chat");
-  await expect(page.getByRole("heading", { name: "What can I do for you?" })).toBeVisible();
-  await page.getByLabel("Message Axon").fill("hello there");
+  await expect(page.getByRole("heading", { name: "Start a conversation" })).toBeVisible();
+  await page.getByLabel("Message", { exact: true }).fill("hello there");
   await page.getByRole("button", { name: "Send" }).click();
   await expect(page.locator(".user").last()).toHaveText("hello there");
   await expect(page.locator(".assistant").last()).toContainText("Echo: hello there");
@@ -43,8 +43,8 @@ test("a conversation is answered through the model, in pieces", async ({ page })
 test("an MCP server's tools are connected and used in a conversation", async ({ page }) => {
   await page.goto("/");
   await tab(page, "Settings");
-  const tools = section(page, "Connected tools");
-  await expect(tools.getByText("No service connected yet.")).toBeVisible();
+  const tools = section(page, "Tool services");
+  await expect(tools.getByText("No services.")).toBeVisible();
   await tools.getByRole("button", { name: "Connect a service" }).click();
   await tools.getByLabel("Server address").fill(`${FAKE}/mcp`);
   await expect(tools.getByLabel("Name")).toHaveAttribute("placeholder", "tools");
@@ -53,11 +53,11 @@ test("an MCP server's tools are connected and used in a conversation", async ({ 
   await expect(tools.getByText("Connected, 1 tool")).toBeVisible();
 
   await tab(page, "Chat");
-  await page.getByLabel("Message Axon").fill("Please use the notes tool.");
+  await page.getByLabel("Message", { exact: true }).fill("Please use the notes tool.");
   await page.getByRole("button", { name: "Send" }).click();
   const answer = page.locator(".assistant").last();
   await expect(answer).toContainText("The notes tool said: notes heard: from the chat");
-  await expect(answer.locator(".steps")).toContainText("Used an outside tool");
+  await expect(answer.locator(".steps")).toContainText("Call an outside tool");
 
   // Opened again, the conversation reads as it was written.
   await page.reload();
@@ -70,12 +70,12 @@ test("an MCP server's tools are connected and used in a conversation", async ({ 
 test("a service that asks for a sign-in connects once the user agreed in the browser", async ({ page }) => {
   await page.goto("/");
   await tab(page, "Settings");
-  const tools = section(page, "Connected tools");
+  const tools = section(page, "Tool services");
   await tools.getByRole("button", { name: "Connect a service" }).click();
   await tools.getByLabel("Server address").fill(`${FAKE}/locked/mcp`);
   await tools.getByLabel("Name").fill("cloud");
   await tools.getByRole("button", { name: "Connect", exact: true }).click();
-  await expect(tools.getByText("The service asks you to sign in")).toBeVisible();
+  await expect(tools.getByText("Sign-in needed")).toBeVisible();
 
   // The service's page opens beside the app, agrees, and hands back to the app.
   const opened = page.waitForEvent("popup");
@@ -93,7 +93,7 @@ test("the language changes everywhere at once", async ({ page }) => {
   await section(page, "Language").getByRole("button", { name: "日本語" }).click();
   await expect(page.getByRole("heading", { name: "設定", exact: true })).toBeVisible();
   await expect(page.locator("nav")).toContainText("チャット");
-  await expect(section(page, "接続したツール").getByText("接続済み、ツール 1 個").first()).toBeVisible();
+  await expect(section(page, "ツールサービス").getByText("接続済み、ツール 1 個").first()).toBeVisible();
   await section(page, "言語").getByRole("button", { name: "English" }).click();
   await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
 });
@@ -108,7 +108,7 @@ test("advanced settings show every part, and a change is kept as the user's", as
   const seconds = mcp.locator("label.field", { hasText: "Tool time limit (seconds)" });
   await seconds.locator("input").fill("30");
   await seconds.locator("input").press("Tab");
-  await expect(seconds.getByText("set by you")).toBeVisible();
+  await expect(seconds.getByText("Set by hand")).toBeVisible();
 
   await page.reload();
   await tab(page, "Settings");
@@ -116,13 +116,13 @@ test("advanced settings show every part, and a change is kept as the user's", as
   await again.locator("summary").click();
   const field = again.locator("label.field", { hasText: "Tool time limit (seconds)" });
   await expect(field.locator("input")).toHaveValue("30");
-  await expect(field).toContainText("Seconds a tool may take before its call is given up.");
+  await expect(field).toContainText("Longest wait for one tool call.");
 
   // Named and explained in the user's language too.
   await section(page, "Language").getByRole("button", { name: "日本語" }).click();
-  await expect(again.locator("summary")).toContainText("接続したツール");
-  const translated = again.locator("label.field", { hasText: "ツールの制限時間（秒）" });
-  await expect(translated).toContainText("ツールの呼び出しをこの秒数であきらめます。");
+  await expect(again.locator("summary")).toContainText("ツールサービス");
+  const translated = again.locator("label.field", { hasText: "ツールのタイムアウト（秒）" });
+  await expect(translated).toContainText("1 回のツール呼び出しの最長待ち時間。");
   await section(page, "言語").getByRole("button", { name: "English" }).click();
   await calm(page);
 });
@@ -132,6 +132,6 @@ test("the other pages open without trouble", async ({ page }) => {
   await tab(page, "Tasks");
   await expect(page.getByRole("heading", { name: "Tasks" })).toBeVisible();
   await tab(page, "Settings");
-  await expect(section(page, "What Axon changed about how it works")).toBeVisible();
+  await expect(section(page, "Auto-tuning log")).toBeVisible();
   await calm(page);
 });

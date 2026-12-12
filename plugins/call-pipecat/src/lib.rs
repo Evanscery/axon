@@ -510,9 +510,9 @@ impl Plugin for Voice {
         ctx.i18n.load(
             "voice",
             &[
-                ("en", include_str!("../../../locales/en/voice.ftl")),
-                ("zh-CN", include_str!("../../../locales/zh-CN/voice.ftl")),
-                ("ja", include_str!("../../../locales/ja/voice.ftl")),
+                ("en", include_str!("../../../locales/en/voice.ftl")), ("en", include_str!("../../../locales/en/prompts/voice.ftl")),
+                ("zh-CN", include_str!("../../../locales/zh-CN/voice.ftl")), ("zh-CN", include_str!("../../../locales/zh-CN/prompts/voice.ftl")),
+                ("ja", include_str!("../../../locales/ja/voice.ftl")), ("ja", include_str!("../../../locales/ja/prompts/voice.ftl")),
             ],
         )?;
         let inner = Arc::new(Inner {

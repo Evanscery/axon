@@ -88,13 +88,13 @@ async fn a_patch_replaces_exactly_one_fragment() {
     assert!(read(&k, "reply-to-landlord", "ui").await.unwrap().body.contains("Answer in three lines."));
 
     let err = patch("four lines", "x").await.unwrap_err();
-    assert!(err.contains("does not contain \"four lines\""), "{err}");
+    assert!(err.contains("does not contain “four lines”"), "{err}");
     let err = patch(". ", "x").await.unwrap_err();
     assert!(err.contains("more than once"), "{err}");
     let err = write(&k, json!({ "name": "reply-to-landlord", "action": "patch" })).await.unwrap_err();
     assert!(err.contains("does not contain"), "{err}");
     let err = write(&k, json!({ "name": "nothing-here", "action": "patch", "old": "a", "new": "b" })).await.unwrap_err();
-    assert!(err.contains("no skill named \"nothing-here\""), "{err}");
+    assert!(err.contains("No skill named “nothing-here”"), "{err}");
 
     // The description alone can change; a save without one keeps it.
     write(&k, json!({ "name": "reply-to-landlord", "action": "patch", "description": "Landlord mail" })).await.unwrap();
@@ -107,17 +107,17 @@ async fn a_patch_replaces_exactly_one_fragment() {
 async fn what_does_not_make_a_skill_is_refused() {
     let k = kernel("en", "body_chars = 50").await;
     let err = write(&k, json!({ "name": "Reply To", "description": "d", "body": "b" })).await.unwrap_err();
-    assert!(err.contains("\"Reply To\" cannot be a skill name"), "{err}");
+    assert!(err.contains("“Reply To” cannot be a skill name"), "{err}");
     let err = write(&k, json!({ "name": "a", "body": "b" })).await.unwrap_err();
-    assert!(err.contains("needs a description"), "{err}");
+    assert!(err.contains("needs a one-sentence description"), "{err}");
     let err = write(&k, json!({ "name": "a", "description": "d" })).await.unwrap_err();
     assert!(err.contains("needs a body"), "{err}");
     let err = write(&k, json!({ "name": "a", "description": "d", "body": "x".repeat(51) })).await.unwrap_err();
-    assert!(err.contains("at most 50 characters and this one has 51"), "{err}");
+    assert!(err.contains("at most 50 characters; this one has 51"), "{err}");
     let err = write(&k, json!({ "name": "a", "description": "d".repeat(1025), "body": "b" })).await.unwrap_err();
     assert!(err.contains("at most 1024"), "{err}");
     let err = write(&k, json!({ "name": "a", "action": "remove" })).await.unwrap_err();
-    assert!(err.contains("no skill named \"a\""), "{err}");
+    assert!(err.contains("No skill named “a”"), "{err}");
     assert!(list(&k).await.is_empty());
 }
 
@@ -131,7 +131,7 @@ async fn a_full_list_makes_the_model_tidy_up_and_switching_off_frees_room() {
     };
     save("first-skill").await.unwrap(); // 11 + 10
     let err = save("second-skill").await.unwrap_err(); // 12 + 10 more
-    assert!(err.contains("holds 40 characters") && err.contains("21 are used"), "{err}");
+    assert!(err.contains("21 of 40 characters"), "{err}");
     assert!(index(&k).await.ends_with("- first-skill: A descript…"), "{}", index(&k).await);
 
     // Changing a skill that is already in the list is not blocked by its own weight.
@@ -145,11 +145,11 @@ async fn a_full_list_makes_the_model_tidy_up_and_switching_off_frees_room() {
     .unwrap();
     assert!(!off.enabled);
     assert_eq!(index(&k).await, "");
-    assert!(read(&k, "first-skill", RUN).await.unwrap_err().contains("no skill named"));
+    assert!(read(&k, "first-skill", RUN).await.unwrap_err().contains("No skill named"));
     assert!(read(&k, "first-skill", "ui").await.is_ok());
     save("second-skill").await.unwrap();
     let err = call(&k, skills::ENABLE, json!({ "name": "first-skill", "enabled": true }), "ui").await.unwrap_err();
-    assert!(err.contains("no room"), "{err}");
+    assert!(err.contains("Skill list full"), "{err}");
 }
 
 #[tokio::test]
@@ -219,7 +219,7 @@ async fn skill_files_come_in_and_go_out() {
     assert_eq!(again.change, Change::Unchanged);
 
     let err = call(&k, skills::IMPORT, json!({ "text": "# Notes\nnot a skill" }), "ui").await.unwrap_err();
-    assert!(err.contains("not a skill file"), "{err}");
+    assert!(err.contains("Not a skill file"), "{err}");
 }
 
 #[tokio::test]
@@ -230,7 +230,7 @@ async fn the_index_and_the_refusals_are_in_the_users_language() {
     assert!(text.starts_with("技能是你为反复出现的事情留下的做法"), "{text}");
     assert!(text.ends_with("- reply-to-landlord: 给房东回信的格式与语气"), "{text}");
     let err = write(&k, json!({ "name": "回信", "description": "d", "body": "b" })).await.unwrap_err();
-    assert!(err.contains("“回信”不能用作技能名"), "{err}");
+    assert!(err.contains("“回信”不能作为技能名"), "{err}");
 
     let k = kernel("ja", "").await;
     let err = read(&k, "none", RUN).await.unwrap_err();

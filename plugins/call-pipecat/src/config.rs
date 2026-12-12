@@ -30,13 +30,13 @@ pub struct VoiceConfig {
     #[schemars(extend("x-level" = "advanced"))]
     pub voice_model: String,
     /// Fish Audio latency mode: `balanced` starts speaking sooner than `normal`.
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub latency: String,
     /// Another address for Soniox's real-time service (a relay of your own).
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub listen_url: String,
     /// Another address for Fish Audio's live speech service.
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub speak_url: String,
     /// Longest answer in one turn, in tokens.
     #[schemars(extend("x-level" = "advanced"))]
@@ -53,27 +53,27 @@ pub struct VoiceConfig {
     pub quiet_times: u32,
     /// What does the speaking: `program`, the speech program beside the app (Pipecat;
     /// desktops), or `native`, the engine built into the app (the only one on phones).
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub engine: String,
     /// Start the speech program. Off when it is started by hand, for development.
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub start: bool,
     /// Folder the speech program is unpacked to and keeps its environment in. Set by
     /// the app.
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub dir: String,
     /// The `uv` program that runs it. Empty: the one on the path.
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub uv: String,
     /// Another command to start the speech program with, run in `dir`; `{port}` is
     /// replaced.
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub command: Vec<String>,
     /// Loopback port the speech program connects to. 0: any free one.
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub port: u16,
     /// What the speech program has to say to be let in. Empty: new at every start.
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub token: String,
 }
 

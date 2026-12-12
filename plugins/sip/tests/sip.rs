@@ -483,7 +483,7 @@ async fn a_call_the_user_makes_connects_and_both_sides_hear_each_other() {
 
     let item = w.handed_over().await;
     assert_eq!((item.kind.as_str(), item.id.as_str(), item.source.as_str()), ("call", call.id.as_str(), "sip"));
-    assert_eq!(item.title, "Call to 0312345678: finished");
+    assert_eq!(item.title, "Call to 0312345678: ended");
     assert_eq!(item.text, format!("Goal of the call: {GOAL}\nAssistant: Hello, this is an assistant."));
     assert_eq!(item.meta["outcome"], "completed");
     assert_eq!(item.from, None);
@@ -536,7 +536,7 @@ async fn a_call_the_model_asks_for_waits_for_the_user_and_some_numbers_are_never
     assert_eq!(dialled.state, State::Dialing);
     w.until(State::Talking).await;
     let e = w.place("0311112222", "ui").await.unwrap_err().to_string();
-    assert!(e.contains("Another call is under way"), "{e}");
+    assert!(e.contains("Another call is in progress"), "{e}");
 
     // The user hangs up; a waiting call is simply dropped.
     let over: Call = w.ask(call::HANGUP, dial, "ui").await.unwrap();

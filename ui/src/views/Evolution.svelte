@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import ProblemNote from "./ProblemNote.svelte";
+  import { reported } from "../lib/problem";
   import { apply, attempt, plugin } from "../lib/app.svelte";
   import { call, onEvent } from "../lib/host";
   import { t, time } from "../lib/i18n.svelte";
@@ -55,7 +57,7 @@
           <span class="small state" class:waits={p.state === "pending"} class:bad={p.state === "failed"}>{t(`evolution-state-${p.state}`)}</span>
         </div>
         <p>{p.reason}</p>
-        {#if p.error}<p class="small bad">{p.error}</p>{/if}
+        {#if p.error}<ProblemNote problem={reported(p.error, "evolution-failed")} />{/if}
         {#if p.evidence.length}
           <details>
             <summary class="small">{t("evolution-evidence")}</summary>

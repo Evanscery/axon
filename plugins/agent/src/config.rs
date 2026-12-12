@@ -7,18 +7,18 @@ use std::collections::BTreeMap;
 #[serde(default)]
 pub struct AgentConfig {
     /// Capabilities the model may call. `mail.*` matches every capability under `mail.`.
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub tools: Vec<String>,
     /// Capabilities withheld from the model, per run kind (`all` for every kind).
     /// Sending mail is withheld by default: the user confirms a draft instead.
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub deny: BTreeMap<String, Vec<String>>,
     /// Run kinds that get a tool list of their own instead of `tools`. Reflection only
     /// proposes changes and looks things up.
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub only: BTreeMap<String, Vec<String>>,
     /// Model role per run kind.
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub roles: BTreeMap<String, String>,
     /// Token budget of a run when the caller sets none, per run kind.
     #[schemars(extend("x-level" = "advanced"))]
@@ -31,10 +31,10 @@ pub struct AgentConfig {
     pub reply_tokens: u32,
     /// Characters of a tool result the model sees at once; the rest stays readable
     /// through a handle.
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub tool_result_chars: usize,
     /// Lines of background activity kept for the chat to see.
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub digest_lines: u32,
 }
 

@@ -1,8 +1,10 @@
 <script lang="ts">
   // Every setting a plugin declares, drawn from its config schema. The hand-made pages
   // cover what most people need; this covers the rest without a line of UI per field.
+  // Names and notes come from the UI messages only: the schema's descriptions are the
+  // developers' comments, and `x-level: internal` fields are wiring, never drawn.
   import { apply, attempt, type PluginState } from "../lib/app.svelte";
-  import { locale, maybe, t } from "../lib/i18n.svelte";
+  import { maybe, t } from "../lib/i18n.svelte";
   import Self from "./SchemaForm.svelte";
 
   // `names`: the path the labels are looked up by; under a map, its keys become `item`.
@@ -17,7 +19,7 @@
     const options = s.anyOf ?? s.oneOf;
     if (options && !options.every((o: any) => "const" in o)) {
       const real = options.filter((o: any) => o.type !== "null");
-      if (real.length === 1) return { ...resolve(real[0]), description: s.description, default: s.default, "x-level": s["x-level"] };
+      if (real.length === 1) return { ...resolve(real[0]), default: s.default, "x-level": s["x-level"] };
     }
     return s;
   }
@@ -27,8 +29,8 @@
     if (s.enum || s.oneOf?.every((o: any) => "const" in o)) return "choice";
     if (s["x-secret"]) return "secret";
     if (type === "object" && s.properties) return "group";
-    // A map of groups (each attention level's thresholds): a group per key.
-    if (type === "object" && s.additionalProperties && resolve(s.additionalProperties).properties) return "map";
+    // A map (each attention level's thresholds, each run's budget): a field or group per key.
+    if (type === "object" && s.additionalProperties && typeof s.additionalProperties === "object") return "map";
     if (type === "array" && resolve(s.items).type === "string" && !resolve(s.items).enum) return "lines";
     if (type === "boolean") return "flag";
     if (type === "integer" || type === "number") return "number";
@@ -37,10 +39,14 @@
   }
 
   const choices = (s: any): string[] => s.enum ?? s.oneOf.map((o: any) => o.const);
-  const fields = $derived(Object.entries<any>(resolve(schema).properties ?? {}).map(([name, raw]) => {
-    const s = resolve(raw);
-    return { name, s, kind: kind(s), at: [...path, name], names: [...names, name] };
-  }));
+  const fields = $derived(
+    Object.entries<any>(resolve(schema).properties ?? {})
+      .map(([name, raw]) => {
+        const s = resolve(raw);
+        return { name, s, kind: kind(s), at: [...path, name], names: [...names, name] };
+      })
+      .filter((f) => f.s["x-level"] !== "internal"),
+  );
 
   const value = (at: string[], s: any) => at.reduce((v, k) => v?.[k], plugin.config) ?? s.default;
   const origin = (at: string[]) => {
@@ -48,16 +54,16 @@
     const own = plugin.origin[dotted] ?? Object.entries(plugin.origin).find(([k]) => k.startsWith(dotted + "."))?.[1];
     return own ?? "default";
   };
-  const label = (at: string[]) => maybe(`cfg-${plugin.name}-${at.join("-")}`) ?? at.at(-1)!.replaceAll("_", " ");
-  /** A choice in words: the field's own message, then one shared by every field. */
-  const choice = (at: string[], c: string) => maybe(`cfg-${plugin.name}-${at.join("-")}-${c}`) ?? maybe(`choice-${c}`) ?? c;
+  /** A choice or a map key in words: the field's own message, then one shared by every
+   *  field, then a model service's name. */
+  const choice = (at: string[], c: string) =>
+    maybe(`cfg-${plugin.name}-${at.join("-")}-${c}`) ?? maybe(`choice-${c}`) ?? maybe(`service-${c}`) ?? c;
+  const label = (at: string[]) => maybe(`cfg-${plugin.name}-${at.join("-")}`) ?? choice(at.slice(0, -1), at.at(-1)!);
   const lines = (v: unknown) => (Array.isArray(v) ? v.join("\n") : "");
   const unlines = (text: string) => text.split("\n").map((x) => x.trim()).filter(Boolean);
-  // In the user's language when there is a translation; else the settings' own text.
-  const note = (at: string[], s: any): string | undefined => {
-    const key = `cfg-${plugin.name}-${at.join("-")}-note`;
-    return (locale() !== "en" ? maybe(key) : null) ?? s.description ?? maybe(key) ?? undefined;
-  };
+  const note = (at: string[], _s?: any): string | undefined => maybe(`cfg-${plugin.name}-${at.join("-")}-note`) ?? undefined;
+  /** One entry of a map as a schema of its own, so a plain value gets a field too. */
+  const entry = (s: any, key: string) => ({ properties: { [key]: resolve(s.additionalProperties) } });
   const isSet = (at: string[]) => plugin.secrets.includes(at.join("."));
 
   const set = (at: string[], v: unknown) => attempt(() => apply([{ id: plugin.id, path: at, value: v }]));
@@ -87,10 +93,14 @@
         <legend>{label(f.names)}</legend>
         {#if note(f.names, f.s)}<small class="muted">{note(f.names, f.s)}</small>{/if}
         {#each Object.keys(value(f.at, f.s) ?? {}) as key (key)}
-          <fieldset>
-            <legend>{choice(f.names, key)}</legend>
-            <Self {plugin} schema={resolve(f.s.additionalProperties)} path={[...f.at, key]} names={[...f.names, "item"]} />
-          </fieldset>
+          {#if resolve(f.s.additionalProperties).properties}
+            <fieldset>
+              <legend>{choice(f.names, key)}</legend>
+              <Self {plugin} schema={resolve(f.s.additionalProperties)} path={[...f.at, key]} names={[...f.names, "item"]} />
+            </fieldset>
+          {:else}
+            <Self {plugin} schema={entry(f.s, key)} path={f.at} names={f.names} />
+          {/if}
         {/each}
       </fieldset>
     {:else}

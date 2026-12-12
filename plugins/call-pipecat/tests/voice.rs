@@ -302,11 +302,11 @@ async fn without_keys_or_without_a_line_nothing_is_started() {
 
     // Keys, but no phone line: it waits for one.
     let w = world(true, false, "", "zh-CN", &[]).await;
-    w.line.told(false, "尚未设置电话线路").await;
+    w.line.told(false, "未设置电话线路").await;
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert!(TcpStream::connect(("127.0.0.1", w.port)).await.is_err(), "nothing listens");
     w.line.turn_on();
-    w.line.told(false, "语音正在启动").await;
+    w.line.told(false, "通话语音启动中").await;
     w.program().await;
     w.k.stop().await;
 }
@@ -314,7 +314,7 @@ async fn without_keys_or_without_a_line_nothing_is_started() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_call_we_placed_is_spoken_through_the_program_and_the_model_gateway() {
     let w = world(true, true, "", "en", &["ありがとうございます。失礼いたします。[end]", "!"]).await;
-    w.line.told(false, "Speech is starting").await;
+    w.line.told(false, "Call voice starting").await;
 
     // Something else on this machine finds the port: it is not let in.
     let mut stranger = Program::connect(w.port, &w.line).await;
@@ -410,7 +410,7 @@ async fn a_call_we_placed_is_spoken_through_the_program_and_the_model_gateway() 
 
     // The program dies: calls cannot be spoken until it is back.
     drop(program);
-    w.line.told(false, "Speech stopped").await;
+    w.line.told(false, "Call voice stopped").await;
     w.k.stop().await;
 }
 

@@ -6,19 +6,19 @@ use serde::{Deserialize, Serialize};
 #[serde(default)]
 pub struct McpConfig {
     /// MCP servers whose tools the assistant may use.
-    #[schemars(extend("x-level" = "basic"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub servers: Vec<Server>,
     /// Seconds a tool may take before its call is given up.
     #[schemars(extend("x-level" = "advanced"))]
     pub call_seconds: u64,
     /// Characters of a tool's answer handed to the assistant; the rest is cut.
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub result_chars: usize,
     /// Longest wait, in seconds, between attempts to reach a server that cannot be reached.
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub retry_seconds: u64,
     /// How often, in seconds, a connected server is asked whether it is still there.
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub check_seconds: u64,
 }
 

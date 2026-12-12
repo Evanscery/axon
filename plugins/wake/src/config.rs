@@ -21,18 +21,18 @@ pub struct WakeConfig {
     #[schemars(extend("x-level" = "basic"))]
     pub focus: String,
     /// Topics whose payload is an item to consider.
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub sources: Vec<String>,
     #[schemars(extend("x-level" = "basic"))]
     pub rules: Rules,
     /// Added to P(now) for senders containing the key. Learned from feedback; kept small.
-    #[schemars(extend("x-level" = "advanced", "x-evolvable" = true))]
+    #[schemars(extend("x-level" = "internal", "x-evolvable" = true))]
     pub priors: BTreeMap<String, f64>,
     /// The standing question the judge answers for every item.
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub question: String,
     /// Characters of an item's text the judge reads.
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub state_chars: usize,
     /// Token budget of one wake or batch run.
     #[schemars(extend("x-level" = "advanced"))]
@@ -46,7 +46,7 @@ pub struct WakeConfig {
     #[schemars(extend("x-level" = "advanced"))]
     pub max_watches: usize,
     /// Runs an item may fail in before it is left in the store.
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub max_attempts: u32,
 }
 

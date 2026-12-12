@@ -1,18 +1,17 @@
-# Tools of MCP servers (mcp-client).
-
-mcp-bad-id = “{ $id }” cannot name a server: use up to 20 lowercase letters, digits, - and _.
-mcp-no-way = Server “{ $id }” has neither an address nor a program.
-mcp-both-ways = Server “{ $id }” has both an address and a program; keep one.
-mcp-bad-url = The address of server “{ $id }” must start with https:// or http://.
-mcp-twice = There are two servers named “{ $id }”; only the first is used.
-mcp-no-programs = A program cannot be a server on this device; give the server's address instead.
+# Tool services (MCP).
+mcp-bad-id = “{ $id }” cannot be a name: up to 20 lowercase letters, digits, - and _.
+mcp-no-way = “{ $id }” has neither an address nor a program.
+mcp-both-ways = “{ $id }” has both an address and a program; keep one.
+mcp-bad-url = The address of “{ $id }” must start with https:// or http://.
+mcp-twice = Two services are named “{ $id }”; only the first is used.
+mcp-no-programs = Programs are not supported on this device; enter the service address.
 mcp-unreachable = Could not connect: { $error }
-mcp-refused = The server refused the access token. Check it, or add one if the service needs it.
-mcp-slow = The server did not answer in time.
-mcp-list = The server did not list its tools: { $error }
-mcp-closed = The connection was closed.
-mcp-call = The tool { $tool } failed: { $error }
-mcp-call-slow = The tool { $tool } did not answer within { $seconds } seconds.
-mcp-signed-in = Signed in. Axon is connecting to the service.
-mcp-signed-in-note = You can close this page and go back to Axon.
-mcp-sign-in-failed = Signing in did not work: { $error }
+mcp-refused = Access token refused. Check or add the token.
+mcp-slow = The service did not answer in time.
+mcp-list = Could not list tools: { $error }
+mcp-closed = Connection closed.
+mcp-call = Tool { $tool } failed: { $error }
+mcp-call-slow = Tool { $tool } gave no answer within { $seconds } seconds.
+mcp-signed-in = Signed in. Connecting to the service.
+mcp-signed-in-note = This page can be closed.
+mcp-sign-in-failed = Sign-in failed: { $error }

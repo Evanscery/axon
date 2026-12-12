@@ -33,3 +33,15 @@ export function explain(e: unknown): Problem {
   for (const [pattern, key, fix] of KNOWN) if (pattern.test(detail)) return { text: t(key), detail, fix };
   return { text: t(`problem-${KINDS.includes(kind) ? kind : "plugin"}`), detail };
 }
+
+/** A problem a plugin reported in its status (a string, not a failed call). Plugins
+ *  write the ones they expect from their messages, a sentence in the user's language,
+ *  often followed by `: <raw error>`; that sentence is shown and the rest folded away.
+ *  Anything else (a raw error from a library) gets the `fallback` sentence. */
+export function reported(text: string | null | undefined, fallback = "problem-plugin", fix?: Tab): Problem {
+  const detail = text ?? "";
+  for (const [pattern, key, to] of KNOWN) if (pattern.test(detail)) return { text: t(key), detail, fix: to ?? fix };
+  const head = detail.split(/[:：]\s/)[0].split("：")[0].trim();
+  const readable = head.length > 1 && head.length <= 160 && !/^[a-z]/.test(head) && !/[_/\\{}<>=`]|::|os error|\berror\b|\(\w+\)$/i.test(head);
+  return { text: readable ? head : t(fallback), detail, fix };
+}

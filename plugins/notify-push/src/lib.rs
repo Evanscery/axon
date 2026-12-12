@@ -257,7 +257,7 @@ pub struct TelegramConfig {
     #[schemars(extend("x-level" = "basic"))]
     pub least: Urgency,
     /// The Bot API's address.
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub api: String,
 }
 

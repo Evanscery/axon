@@ -2,6 +2,8 @@
   // The models that run inside the app: which are here, getting them, removing them, and
   // (in the wizard) picking one.
   import { onMount } from "svelte";
+  import ProblemNote from "./ProblemNote.svelte";
+  import { reported } from "../lib/problem";
   import { attempt } from "../lib/app.svelte";
   import { call, onEvent } from "../lib/host";
   import { t } from "../lib/i18n.svelte";
@@ -64,7 +66,7 @@
 </script>
 
 {#if loaded && !runnable}
-  <p class="small bad">{models[0]?.error ?? t("device-no-engine")}</p>
+  <ProblemNote problem={reported(models[0]?.error, "device-no-engine")} />
 {:else}
   <ul class="models" role={pick ? "radiogroup" : undefined}>
     {#each models as m (m.id)}
@@ -97,7 +99,7 @@
           </div>
         {/if}
         {#if m.state === "failed" && m.error}
-          <p class="small bad full">{m.error}</p>
+          <div class="full"><ProblemNote problem={reported(m.error, "device-failed")} /></div>
         {/if}
       </li>
     {/each}

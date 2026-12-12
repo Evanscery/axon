@@ -53,7 +53,7 @@ fn seconds_default() -> u32 {
 #[serde(default)]
 pub struct ScriptHostConfig {
     /// The scripts, by a short name of letters, digits and `_`.
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub scripts: BTreeMap<String, ScriptConfig>,
     /// Memory one script may use, in MB.
     #[schemars(extend("x-level" = "advanced"))]

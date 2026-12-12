@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import ProblemNote from "./ProblemNote.svelte";
+  import { reported } from "../lib/problem";
   import { app, attempt } from "../lib/app.svelte";
   import { call, onEvent } from "../lib/host";
   import { languages, t, time } from "../lib/i18n.svelte";
@@ -99,10 +101,10 @@
 
   /** What keeps a call from being made right now, if anything. */
   const blocked = $derived(
-    !line || line.state === "off" ? t("calls-line-off")
-      : line.state !== "online" ? (line.error ? `${t(`calls-line-${line.state}`)} ${line.error}` : t(`calls-line-${line.state}`))
-      : !line.voice ? (line.voice_error ?? t("calls-voice-none"))
-      : "",
+    !line || line.state === "off" ? reported(null, "calls-line-off")
+      : line.state !== "online" ? reported(line.error, `calls-line-${line.state}`)
+      : !line.voice ? reported(line.voice_error, "calls-voice-none")
+      : null,
   );
 </script>
 
@@ -127,7 +129,7 @@
 
   {#if loaded && blocked}
     <div class="held" role="status">
-      <p>{blocked}</p>
+      <ProblemNote problem={blocked} />
       <button class="btn quiet" onclick={() => (app.tab = "settings")}>{t("calls-settings")}</button>
     </div>
   {/if}
@@ -182,7 +184,7 @@
         {/if}
       </div>
       {#if live.state === "talking" && live.listening && !live.taken}<p class="small muted">{t("calls-take-note")}</p>{/if}
-      {#if live.state === "talking" && audio?.available && audio.error}<p class="small bad">{audio.error}</p>{/if}
+      {#if live.state === "talking" && audio?.available && audio.error}<ProblemNote problem={reported(audio.error, "calls-audio-failed")} />{/if}
     </section>
   {/if}
 
@@ -218,7 +220,7 @@
               </summary>
               <div class="inner">
                 {#if c.goal}<p class="goal">{c.goal}</p>{/if}
-                {#if c.error}<p class="small bad">{c.error}</p>{/if}
+                {#if c.error}<ProblemNote problem={reported(c.error, "calls-failed")} />{/if}
                 {@render words(c.id)}
               </div>
             </details>

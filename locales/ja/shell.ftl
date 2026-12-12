@@ -1,9 +1,9 @@
 tray-show = Axon を開く
 tray-quit = 終了
 
-# Android: the permanent notification and the notification channels
-service-running = メールとタスクを見守っています
-channel-status = バックグラウンドで実行中
-channel-urgent = 今すぐ対応が必要
-channel-briefs = ブリーフ
+# Android：常駐通知と通知チャンネル
+service-running = メールとタスクを監視中
+channel-status = バックグラウンド動作
+channel-urgent = 緊急
+channel-briefs = お知らせ
 channel-digest = まとめ

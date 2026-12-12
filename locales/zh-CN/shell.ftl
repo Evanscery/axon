@@ -1,9 +1,9 @@
 tray-show = 打开 Axon
 tray-quit = 退出
 
-# Android: the permanent notification and the notification channels
-service-running = 正在留意你的邮件和任务
+# Android：常驻通知与通知渠道
+service-running = 邮件与任务监控中
 channel-status = 后台运行
-channel-urgent = 需要你立即处理
-channel-briefs = 简报
+channel-urgent = 紧急
+channel-briefs = 动态
 channel-digest = 汇总

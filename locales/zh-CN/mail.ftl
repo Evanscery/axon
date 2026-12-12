@@ -1,4 +1,4 @@
-mail-signed-in = 已登录。Axon 正在连接你的邮箱。
-mail-signed-in-note = 可以关闭此页面，回到 Axon。
-mail-sign-in-failed = 登录未成功：{ $error }
-mail-no-client-id = 此版本的 Axon 没有该服务商的客户端 ID。请在该账号的高级设置里填入你自己的。
+mail-signed-in = 已登录，正在连接邮箱。
+mail-signed-in-note = 可关闭此页面。
+mail-sign-in-failed = 登录失败：{ $error }
+mail-no-client-id = 此版本不支持该服务商的账号登录，可改用应用专用密码。

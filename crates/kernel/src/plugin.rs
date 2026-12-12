@@ -127,7 +127,9 @@ pub struct Manifest {
     #[serde(default)]
     pub runtime: Runtime,
     /// JSON Schema of its config. The settings page is generated from it; fields carry
-    /// `x-level: basic | advanced` and `x-label` / `x-help` message ids.
+    /// `x-level: basic | advanced | internal`; `internal` fields are wiring and debugging
+    /// switches, never drawn. What a field is called and means comes from the UI messages
+    /// (`cfg-<plugin>-<path>`), never from this schema's descriptions, which are for developers.
     #[serde(default)]
     pub config_schema: Value,
 }

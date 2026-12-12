@@ -64,18 +64,18 @@ fn minutes_default() -> u32 {
 #[serde(default)]
 pub struct SyncConfig {
     /// Where the vault is.
-    #[schemars(extend("x-level" = "basic"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub storage: Storage,
     /// The folder, for folder storage.
-    #[schemars(extend("x-level" = "basic"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub folder: String,
     /// The WebDAV folder's address, for WebDAV storage.
-    #[schemars(extend("x-level" = "basic"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub webdav_url: String,
-    #[schemars(extend("x-level" = "basic"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub webdav_user: String,
     /// Kept in the secret store.
-    #[schemars(extend("x-level" = "basic"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub webdav_password: Secret,
     /// How this device is called on the others.
     #[schemars(extend("x-level" = "advanced"))]
