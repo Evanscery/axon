@@ -24,7 +24,7 @@ use axon_contracts::models::{self, ChatRequest, ChatResponse, Message, ToolSpec}
 use axon_contracts::{notify, Usage};
 use axon_kernel::capability::FnCapability;
 use axon_kernel::envelope::{new_id, now_ms};
-use axon_kernel::{async_trait, json, Ctx, Egress, Manifest, Plugin, Result, Value};
+use axon_kernel::{async_trait, json, Ctx, Egress, Error, Manifest, Plugin, Result, Value};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 use tokio::task::JoinHandle;
@@ -45,6 +45,7 @@ impl Plugin for Agent {
                 agent::DIGEST,
                 agent::RECALL,
                 agent::STOP,
+                agent::FORGET,
             ]
             .map(String::from)
             .to_vec(),
@@ -114,6 +115,21 @@ impl Plugin for Agent {
             move |q: TranscriptQuery, _cx| {
                 let i = i.clone();
                 async move { Ok(serde_json::to_value(db::transcript(&i.ctx.store, &q.session)?)?) }
+            },
+        ))?;
+        let i = inner.clone();
+        ctx.provide(FnCapability::new(
+            agent::FORGET,
+            "Delete a conversation.",
+            move |q: TranscriptQuery, _cx| {
+                let i = i.clone();
+                async move {
+                    // A run going in it would write it back; the chat stops it first.
+                    if i.sessions.lock().unwrap().get(&q.session).is_some_and(|m| m.try_lock().is_err()) {
+                        return Err(Error::Refused("a run is going in this conversation; stop it first".into()));
+                    }
+                    Ok(json!({ "forgotten": db::forget(&i.ctx.store, &q.session)? }))
+                }
             },
         ))?;
         let i = inner.clone();

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { serviceName } from "../lib/names";
   import { onMount } from "svelte";
-  import { app, attempt } from "../lib/app.svelte";
+  import { app, open, attempt } from "../lib/app.svelte";
   import { call, onEvent } from "../lib/host";
   import { t, time } from "../lib/i18n.svelte";
   import { failing, troubleText, type Failing } from "../lib/trouble";
@@ -37,13 +37,13 @@
 {#each broken as b (b.provider)}
   <div class="alarm" role="alert">
     <p><strong>{t("health-title", { service: serviceName(b.provider) })}</strong> {troubleText(b.trouble)} <span class="small muted">{time(b.ts)}</span></p>
-    <button class="btn" onclick={() => (app.tab = "settings")}>{t("health-fix")}</button>
+    <button class="btn" onclick={() => open("settings", "service")}>{t("health-fix")}</button>
   </div>
 {/each}
 {#if now && now.spent_today >= now.thresholds.daily_tokens}
   <div class="alarm">
     <p>{t("attention-over")}</p>
-    <button class="btn" onclick={() => (app.tab = "settings")}>{t("attention-see-spend")}</button>
+    <button class="btn" onclick={() => open("settings", "spend")}>{t("attention-see-spend")}</button>
   </div>
 {/if}
 {#if undone > 0}

@@ -2,7 +2,7 @@
   import { serviceName } from "../lib/names";
   import ProblemNote from "./ProblemNote.svelte";
   import { reported } from "../lib/problem";
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { app, apply, attempt, plugin, setAdvanced } from "../lib/app.svelte";
   import { call, onDevice, shell } from "../lib/host";
   import { languages, locale, maybe, t } from "../lib/i18n.svelte";
@@ -83,15 +83,45 @@
     await look();
   }
 
+  /** The sections on screen, for the index at the top; which ones depends on the
+   *  plugins, the device and the language, so it is read back from the page. */
+  let page = $state<HTMLElement>();
+  let sections = $state<{ id: string; name: string }[]>([]);
+  $effect(() => {
+    void [app.host, app.advanced, locale(), device];
+    tick().then(() => {
+      sections = [...(page?.querySelectorAll<HTMLElement>("section.group[id]") ?? [])].map((s) => ({
+        id: s.id,
+        name: s.querySelector("h2")?.textContent ?? "",
+      }));
+    });
+  });
+  const go = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  // Another page asked for a section: bring it into view once it is drawn.
+  $effect(() => {
+    const want = app.section;
+    if (!want || !sections.length) return;
+    app.section = null;
+    tick().then(() => go(`settings-${want}`));
+  });
+
   /** The end of the app's log, for telling what went wrong on a device. */
   let log = $state<string | null>(null);
   const readLog = async () => { log = (await shell<string>("log_tail")) ?? ""; };
 </script>
 
-<div class="view">
+<div class="view" bind:this={page}>
   <h1>{t("settings-title")}</h1>
 
-  <section class="group">
+  {#if sections.length > 1}
+    <nav class="jump" aria-label={t("settings-sections")}>
+      {#each sections as s (s.id)}
+        <button class="btn quiet" onclick={() => go(s.id)}>{s.name}</button>
+      {/each}
+    </nav>
+  {/if}
+
+  <section class="group" id="settings-language">
     <h2>{t("settings-language")}</h2>
     <div class="row">
       {#each languages as [code, name]}
@@ -100,7 +130,7 @@
     </div>
   </section>
 
-  <section class="group">
+  <section class="group" id="settings-assistant">
     <h2>{t("settings-assistant")}</h2>
     <div class="sheet">
       <label class="field">
@@ -121,19 +151,19 @@
   </section>
 
   {#if plugin("models")?.state === "started"}
-    <section class="group">
+    <section class="group" id="settings-spend">
       <h2>{t("settings-spend")}</h2>
       <Spend />
     </section>
   {/if}
 
-  <section class="group">
+  <section class="group" id="settings-mail">
     <h2>{t("settings-mail")}</h2>
     <MailAccounts />
   </section>
 
   {#if plugin("sync")}
-    <section class="group">
+    <section class="group" id="settings-sync">
       <h2>{t("settings-sync")}</h2>
       <p class="small muted">{t("settings-sync-note")}</p>
       <Sync />
@@ -141,7 +171,7 @@
   {/if}
 
   {#if plugin("ntfy") || plugin("telegram")}
-    <section class="group">
+    <section class="group" id="settings-push">
       <h2>{t("settings-push")}</h2>
       <p class="small muted">{t("settings-push-note")}</p>
       <Push />
@@ -149,7 +179,7 @@
   {/if}
 
   {#if plugin("mcp")}
-    <section class="group">
+    <section class="group" id="settings-tools">
       <h2>{t("settings-tools")}</h2>
       <p class="small muted">{t("settings-tools-note")}</p>
       <McpServers />
@@ -157,7 +187,7 @@
   {/if}
 
   {#if app.advanced && plugin("scripts")}
-    <section class="group">
+    <section class="group" id="settings-scripts">
       <h2>{t("settings-scripts")}</h2>
       <p class="small muted">{t("settings-scripts-note")}</p>
       <Scripts />
@@ -165,40 +195,40 @@
   {/if}
 
   {#if app.advanced && plugin("external")}
-    <section class="group">
+    <section class="group" id="settings-externals">
       <h2>{t("settings-externals")}</h2>
       <p class="small muted">{t("settings-externals-note")}</p>
       <Externals />
     </section>
   {/if}
 
-  <section class="group">
+  <section class="group" id="settings-memory">
     <h2>{t("settings-memory")}</h2>
     <Memory />
   </section>
 
   {#if plugin("sip")?.state === "started" && app.host?.plugins.some((p) => p.name.startsWith("call-"))}
-    <section class="group">
+    <section class="group" id="settings-phone">
       <h2>{t("settings-phone")}</h2>
       <Phone />
     </section>
   {/if}
 
   {#if plugin("skills")?.state === "started"}
-    <section class="group">
+    <section class="group" id="settings-skills">
       <h2>{t("settings-skills")}</h2>
       <Skills />
     </section>
   {/if}
 
   {#if plugin("reflect")?.state === "started"}
-    <section class="group">
+    <section class="group" id="settings-evolution">
       <h2>{t("settings-evolution")}</h2>
       <Evolution />
     </section>
   {/if}
 
-  <section class="group">
+  <section class="group" id="settings-service">
     <h2>{t("settings-service")}</h2>
     <div class="sheet">
       {#if changing}
@@ -215,14 +245,14 @@
   </section>
 
   {#if plugin("local")?.state === "started"}
-    <section class="group">
+    <section class="group" id="settings-device">
       <h2>{t("settings-device")}</h2>
       <p class="small muted">{t("settings-device-note")}</p>
       <OnDevice />
     </section>
   {/if}
 
-  <section class="group">
+  <section class="group" id="settings-privacy">
     <h2>{t("settings-privacy")}</h2>
     <div class="sheet modes">
       {#each modes as mode}
@@ -265,7 +295,7 @@
   {/if}
 
   {#if device.background !== undefined}
-    <section class="group">
+    <section class="group" id="settings-background">
       <h2>{t("settings-background")}</h2>
       {#if device.background}
         <p class="small muted">{t("settings-background-on")}</p>
@@ -321,6 +351,9 @@
 </div>
 
 <style>
+  .jump { display: flex; flex-wrap: wrap; gap: 0.1rem 0.2rem; margin: -0.4rem 0 0.4rem; }
+  .jump .btn { padding: 0.15rem 0.5rem; font-size: 0.85rem; }
+  section.group[id] { scroll-margin-top: 1rem; }
   .view { width: min(100% - 2.5rem, var(--column)); margin: 0 auto; padding: 2rem 0 5rem; display: grid; gap: 2rem; align-content: start; }
   .chosen { border-color: var(--stain); color: var(--stain); font-weight: 600; }
   .modes label, .advanced { display: grid; grid-template-columns: auto 1fr; gap: 0.7rem; align-items: start; cursor: pointer; }

@@ -372,6 +372,12 @@ status = "implemented"
 note = "{session} -> Vec<Message>"
 
 [[capability]]
+id = "agent.forget"
+owner = "agent"
+status = "implemented"
+note = "{session} -> {forgotten}; the user deletes a conversation (chat history), recall no longer finds it"
+
+[[capability]]
 id = "wake.consider"
 owner = "wake"
 status = "implemented"

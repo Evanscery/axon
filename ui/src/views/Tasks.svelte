@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { app, attempt } from "../lib/app.svelte";
+  import { app, open, attempt } from "../lib/app.svelte";
   import { call, onEvent } from "../lib/host";
   import { t, time } from "../lib/i18n.svelte";
   import { failing, troubleText, type Failing } from "../lib/trouble";
@@ -17,6 +17,8 @@
   let models = $state<Failing[]>([]);
   let loaded = $state(false);
   let adding = $state(false);
+  /** The task being changed in the form, kept whole so what the form does not show stays. */
+  let editing = $state<Task | null>(null);
   /** Common repeats, so nobody has to write a cron expression for them. */
   const PATTERNS = [["weekdays", "0 8 * * 1-5"], ["daily", "0 21 * * *"], ["monday", "0 9 * * 1"], ["monthly", "0 9 1 * *"]] as const;
   let form = $state({ title: "", kind: "at", at: "", every: 60, cron: "0 8 * * 1-5", prompt: "" });
@@ -47,11 +49,35 @@
   async function add(e: SubmitEvent) {
     e.preventDefault();
     const when: When = form.kind === "at" ? { at: form.at } : form.kind === "every" ? { every: Number(form.every) } : { cron: form.cron };
-    const ok = await attempt(() => call("schedule.add", { title: form.title, when, prompt: form.prompt }));
+    const task = editing
+      ? { ...editing, title: form.title, when, prompt: form.prompt, next: undefined, failed: undefined }
+      : { title: form.title, when, prompt: form.prompt };
+    const ok = await attempt(() => call("schedule.add", task));
     if (!ok) return;
+    close();
+    await load();
+  }
+
+  function edit(task: Task) {
+    editing = task;
+    const w = task.when;
+    form = {
+      ...form,
+      title: task.title,
+      prompt: task.prompt,
+      kind: "at" in w ? "at" : "every" in w ? "every" : "cron",
+      at: "at" in w ? w.at : "",
+      every: "every" in w ? w.every : 60,
+      cron: "cron" in w ? w.cron : form.cron,
+    };
+    adding = true;
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function close() {
     form.title = form.prompt = "";
     adding = false;
-    await load();
+    editing = null;
   }
 
   async function pause(task: Task) {
@@ -115,8 +141,8 @@
         <p class="small muted">{t("tasks-pattern-note")}</p>
       {/if}
       <div class="row">
-        <button class="btn primary">{t("tasks-save")}</button>
-        <button type="button" class="btn quiet" onclick={() => (adding = false)}>{t("cancel")}</button>
+        <button class="btn primary">{t(editing ? "tasks-update" : "tasks-save")}</button>
+        <button type="button" class="btn quiet" onclick={close}>{t("cancel")}</button>
       </div>
     </form>
   {/if}
@@ -138,7 +164,7 @@
         {#if task.failed}
           <div class="failed small">
             <p>{t("tasks-failed", { time: time(task.failed.ts) })}{#if models.length}{" "}{troubleText(models[0].trouble)}{/if}</p>
-            {#if models.length}<button class="btn quiet" onclick={() => (app.tab = "settings")}>{t("health-fix")}</button>{/if}
+            {#if models.length}<button class="btn quiet" onclick={() => open("settings", "service")}>{t("health-fix")}</button>{/if}
             <details><summary>{t("details")}</summary><p>{task.failed.reason}</p></details>
           </div>
         {/if}
@@ -148,6 +174,7 @@
           {:else}
             <button class="btn quiet" onclick={() => pause(task)}>{task.paused ? t("tasks-resume") : t("tasks-pause")}</button>
           {/if}
+          {#if !task.call}<button class="btn quiet" onclick={() => edit(task)}>{t("tasks-edit")}</button>{/if}
           <button class="btn quiet danger" onclick={() => remove(task)}>{t("remove")}</button>
         </div>
       </li>

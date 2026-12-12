@@ -159,6 +159,15 @@ pub fn sessions(store: &Store, kind: Option<RunKind>, limit: u32) -> Result<Vec<
     })
 }
 
+/// Deletes a session with its messages and recall index; whether there was one.
+pub fn forget(store: &Store, session: &str) -> Result<bool> {
+    store.with(|c| {
+        c.execute("DELETE FROM agent_messages WHERE session = ?1", [session])?;
+        c.execute("DELETE FROM agent_fts WHERE session = ?1", [session])?;
+        Ok(c.execute("DELETE FROM agent_sessions WHERE id = ?1", [session])? > 0)
+    })
+}
+
 /// The session as the person saw it: their own words, not the turn the model was given.
 pub fn transcript(store: &Store, session: &str) -> Result<Vec<Message>> {
     store.with(|c| {

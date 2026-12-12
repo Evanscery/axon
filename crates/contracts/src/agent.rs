@@ -21,6 +21,9 @@ pub const RECALL: &str = "agent.recall";
 /// `Stop` → `{ stopped: bool }`: the user stops a run. It ends at once with what it has,
 /// `end: stopped`; `false` when no such run is going.
 pub const STOP: &str = "agent.stop";
+/// `{ session }` → `{ forgotten: bool }`: the user deletes a conversation, its messages
+/// and what recall finds of it. Not a model tool.
+pub const FORGET: &str = "agent.forget";
 
 /// Payload `RunStarted`.
 pub const TOPIC_STARTED: &str = "agent.run.started";

@@ -6,6 +6,7 @@
   import { maybe, t, time } from "../lib/i18n.svelte";
   import { explain, type Problem } from "../lib/problem";
   import { failing, troubleText } from "../lib/trouble";
+  import { later } from "../lib/undo.svelte";
   import Markdown from "./Markdown.svelte";
   import ProblemNote from "./ProblemNote.svelte";
 
@@ -116,6 +117,14 @@
     setTimeout(() => { if (copied === line) copied = null; }, 1500);
   }
 
+  /** Deletes a past conversation, with a moment to undo. */
+  function forget(s: Session) {
+    const kept = sessions;
+    sessions = sessions.filter((x) => x.session !== s.session);
+    if (s.session === session) fresh();
+    later(t("chat-deleted", { title: s.title || t("chat-untitled") }), () => call("agent.forget", { session: s.session }), () => (sessions = kept));
+  }
+
   function fresh() {
     session = null;
     lines = [];
@@ -167,9 +176,12 @@
     <div class="sessions" role="dialog" aria-label={t("chat-history")}>
       {#if sessions.length === 0}<p class="small muted">{t("chat-history-none")}</p>{/if}
       {#each sessions as s (s.session)}
-        <button class="session" aria-current={s.session === session} disabled={busy} onclick={() => pick(s.session)}>
-          <span>{s.title || t("chat-untitled")}</span><span class="small muted">{time(s.updated)}</span>
-        </button>
+        <div class="entry">
+          <button class="session" aria-current={s.session === session} disabled={busy} onclick={() => pick(s.session)}>
+            <span>{s.title || t("chat-untitled")}</span><span class="small muted">{time(s.updated)}</span>
+          </button>
+          <button class="btn quiet drop" disabled={busy && s.session === session} aria-label={t("chat-delete", { title: s.title || t("chat-untitled") })} onclick={() => forget(s)}>×</button>
+        </div>
       {/each}
     </div>
   {/if}
@@ -204,5 +216,8 @@
   .session span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .session span:last-child { flex: none; }
   .session:hover, .session[aria-current="true"] { background: var(--stain-soft); }
+  .entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .drop { padding: 0.2rem 0.55rem; color: var(--muted); }
+  .drop:hover, .drop:focus-visible { color: var(--spike); }
   textarea { min-height: 2.6rem; max-height: 10rem; field-sizing: content; resize: none; }
 </style>

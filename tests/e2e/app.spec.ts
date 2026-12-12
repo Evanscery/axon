@@ -6,7 +6,7 @@ test.describe.configure({ mode: "serial" });
 
 const FAKE = "http://127.0.0.1:8131";
 
-const tab = (page: Page, name: string) => page.locator("nav button", { hasText: name }).click();
+const tab = (page: Page, name: string) => page.locator("nav[aria-label=\"Sections\"] button", { hasText: name }).click();
 const section = (page: Page, heading: string | RegExp) =>
   page.locator("section.group", { has: page.locator("h2", { hasText: heading }) });
 
