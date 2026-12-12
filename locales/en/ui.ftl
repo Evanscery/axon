@@ -346,6 +346,10 @@ mail-use-browser = Sign in in the browser instead
 mail-use-password = Use an app password instead
 mail-browser-note-microsoft = Opens Microsoft's sign-in page in the browser; Outlook no longer accepts passwords from mail apps.
 mail-browser-note-google = Opens Google's sign-in page in the browser.
+mail-own-client-microsoft = This build has no Microsoft sign-in built in; a client ID of an app registered in Microsoft Entra is needed.
+mail-own-client-google = This build has no Google sign-in built in; the client ID and secret of a desktop app created in Google Cloud are needed.
+mail-client-id = Client ID
+mail-client-secret = Client secret
 mail-connect-browser = Sign in and connect
 
 memory-profile = User profile

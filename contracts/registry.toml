@@ -378,6 +378,12 @@ status = "implemented"
 note = "{session} -> {forgotten}; the user deletes a conversation (chat history), recall no longer finds it"
 
 [[capability]]
+id = "mail.sign_ins"
+owner = "mail-imap"
+status = "implemented"
+note = "{} -> SignIns {microsoft, google}: browser sign-in built into this build; else the add-mail form asks for the user's own client id"
+
+[[capability]]
 id = "wake.consider"
 owner = "wake"
 status = "implemented"

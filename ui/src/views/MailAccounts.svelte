@@ -10,7 +10,7 @@
   type SignIn = "password" | "microsoft" | "google" | "other";
   interface Account {
     id: string; address: string; name?: string; imap_host: string; smtp_host: string;
-    sign_in?: SignIn; smtp_port?: number; smtp_security?: string;
+    sign_in?: SignIn; smtp_port?: number; smtp_security?: string; oauth_client_id?: string;
   }
   interface Status { account: string; state: string; error?: string | null }
 
@@ -41,7 +41,9 @@
   let adding = $state(false);
   /** The account waiting for the user's yes before it is removed. */
   let removing = $state<string | null>(null);
-  let form = $state({ address: "", name: "", password: "", imap: "", smtp: "" });
+  let form = $state({ address: "", name: "", password: "", imap: "", smtp: "", client: "", secret: "" });
+  /** Providers this build signs in to by itself; for the others the user brings a client id. */
+  let builtIn = $state({ microsoft: true, google: true });
   /** The user switched between password and browser for this provider. */
   let switched = $state(false);
 
@@ -50,6 +52,8 @@
   const provider = $derived(providerOf(form.imap.trim() || guess[0]));
   /** Signs in in the browser: Microsoft's by default, Google's when asked. */
   const browser = $derived(provider !== null && (provider === "microsoft") !== switched);
+  /** Signing in in the browser needs the user's own client: this build has none for it. */
+  const ownClient = $derived(browser && (provider === "microsoft" || provider === "google") && !builtIn[provider]);
 
   async function load() {
     const list = (await attempt(() => call<Status[]>("mail.accounts"))) ?? [];
@@ -58,6 +62,7 @@
 
   onMount(() => {
     void load();
+    void call<typeof builtIn>("mail.sign_ins").then((b) => (builtIn = b)).catch(() => {});
     return onEvent((e) => {
       if (e.topic === "mail.state") status[e.payload.account] = e.payload;
     });
@@ -80,17 +85,20 @@
       smtp_host: form.smtp.trim() || guess[1],
     };
     if (browser && provider) account.sign_in = provider;
+    if (ownClient) account.oauth_client_id = form.client.trim();
     // Outlook's SMTP is on 587 with STARTTLS only.
     if (account.smtp_host === "smtp-mail.outlook.com") Object.assign(account, { smtp_port: 587, smtp_security: "starttls" });
     const ok = await attempt(async () => {
       await apply(
         [{ id: "mail", path: ["accounts"], value: [...accounts, account] }],
-        browser ? [] : [{ id: "mail", field: `accounts.${id}.password`, value: form.password }],
+        browser
+          ? ownClient && form.secret ? [{ id: "mail", field: `accounts.${id}.oauth_client_secret`, value: form.secret }] : []
+          : [{ id: "mail", field: `accounts.${id}.password`, value: form.password }],
       );
       return true;
     });
     if (!ok) return;
-    form = { address: "", name: "", password: "", imap: "", smtp: "" };
+    form = { address: "", name: "", password: "", imap: "", smtp: "", client: "", secret: "" };
     switched = false;
     adding = false;
     await load();
@@ -147,6 +155,19 @@
       </label>
       {#if browser}
         <p class="small muted">{t(`mail-browser-note-${provider}`)}</p>
+        {#if ownClient}
+          <p class="small bad">{t(`mail-own-client-${provider}`)}</p>
+          <label class="field">
+            <span>{t("mail-client-id")}</span>
+            <input type="text" bind:value={form.client} required autocomplete="off" spellcheck="false" />
+          </label>
+          {#if provider === "google"}
+            <label class="field">
+              <span>{t("mail-client-secret")}</span>
+              <input type="password" bind:value={form.secret} required autocomplete="off" />
+            </label>
+          {/if}
+        {/if}
       {:else}
         <label class="field">
           <span>{t("mail-password")}</span>
@@ -179,7 +200,7 @@
   .account { display: flex; justify-content: space-between; gap: 1rem; align-items: center; }
   .account p { overflow-wrap: anywhere; }
   .account .small { color: var(--muted); }
-  .account .bad, small.bad { color: var(--spike); }
+  .account .bad, small.bad, p.bad { color: var(--spike); }
   .signin { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin-top: 0.4rem; }
   .servers { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; }
   @media (max-width: 30rem) { .servers { grid-template-columns: 1fr; } }
