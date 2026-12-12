@@ -334,6 +334,10 @@ mail-use-browser = 改为在浏览器中登录
 mail-use-password = 改用应用专用密码
 mail-browser-note-microsoft = 将在浏览器中打开 Microsoft 登录页；Outlook 已不支持密码登录。
 mail-browser-note-google = 将在浏览器中打开 Google 登录页。
+mail-own-client-microsoft = 此版本未内置 Microsoft 登录，需填写在 Microsoft Entra 注册的应用客户端 ID。
+mail-own-client-google = 此版本未内置 Google 登录，需填写在 Google Cloud 创建的桌面应用客户端 ID 与密钥。
+mail-client-id = 客户端 ID
+mail-client-secret = 客户端密钥
 mail-connect-browser = 登录并连接
 
 memory-profile = 用户画像

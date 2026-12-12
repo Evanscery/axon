@@ -27,6 +27,15 @@ pub const DISCARD: &str = "mail.discard";
 /// `SignIn{account}` → `auth::SignInPage{url}`: starts signing in to an account that signs
 /// in in the browser (OAuth). It connects once the user agreed there.
 pub const SIGN_IN: &str = "mail.sign_in";
+/// `{}` → `SignIns`: which providers this build can sign in to in the browser with a
+/// client of its own. Where it cannot, the account needs the user's own client id.
+pub const SIGN_INS: &str = "mail.sign_ins";
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct SignIns {
+    pub microsoft: bool,
+    pub google: bool,
+}
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct SignIn {

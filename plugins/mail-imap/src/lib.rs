@@ -79,6 +79,7 @@ impl Plugin for MailImap {
                 mail::SEND,
                 mail::DISCARD,
                 mail::SIGN_IN,
+                mail::SIGN_INS,
             ]
             .map(String::from)
             .to_vec(),
@@ -207,6 +208,12 @@ impl Plugin for MailImap {
                 let i = i.clone();
                 async move { i.sign_in(args).await }
             },
+        ))?;
+
+        ctx.provide(FnCapability::new(
+            mail::SIGN_INS,
+            "Which providers this build signs in to in the browser by itself.",
+            |_: Value, _cx| async move { Ok(serde_json::to_value(oauth::built_in())?) },
         ))?;
 
         let tasks = inner

@@ -532,6 +532,9 @@ async fn an_account_signed_in_in_the_browser_logs_in_with_its_token_and_renews_i
     // Nothing is tried with the password the account does not use.
     assert_eq!(s.imap.connections(), 0);
 
+    // A test build carries no client of its own: the account brings one.
+    let built: mail::SignIns = call(&k, mail::SIGN_INS, json!({}), "ui").await;
+    assert_eq!(built, mail::SignIns::default());
     let page: axon_contracts::auth::SignInPage = call(&k, mail::SIGN_IN, json!({ "account": "home" }), "ui").await;
     // The user's browser: the provider agrees and sends it back to the app.
     let back = reqwest::get(&page.url).await.unwrap().text().await.unwrap();

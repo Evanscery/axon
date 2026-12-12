@@ -334,6 +334,10 @@ mail-use-browser = ブラウザでログインする
 mail-use-password = アプリパスワードを使う
 mail-browser-note-microsoft = ブラウザーで Microsoft のログインページを開きます。Outlook はメールアプリからのパスワードログインに対応していません。
 mail-browser-note-google = ブラウザーで Google のログインページを開きます。
+mail-own-client-microsoft = このビルドには Microsoft ログインが組み込まれていません。Microsoft Entra で登録したアプリのクライアント ID が必要です。
+mail-own-client-google = このビルドには Google ログインが組み込まれていません。Google Cloud で作成したデスクトップアプリのクライアント ID とシークレットが必要です。
+mail-client-id = クライアント ID
+mail-client-secret = クライアントシークレット
 mail-connect-browser = ログインして接続
 
 memory-profile = ユーザー像

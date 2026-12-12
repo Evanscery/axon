@@ -40,6 +40,14 @@ pub struct Provider {
     extra: &'static [(&'static str, &'static str)],
 }
 
+/// The providers this build carries a client for.
+pub fn built_in() -> axon_contracts::mail::SignIns {
+    axon_contracts::mail::SignIns {
+        microsoft: option_env!("AXON_MICROSOFT_CLIENT_ID").is_some_and(|s| !s.is_empty()),
+        google: option_env!("AXON_GOOGLE_CLIENT_ID").is_some_and(|s| !s.is_empty()),
+    }
+}
+
 /// What the account's settings say, filled in from the provider's own where left empty.
 pub fn provider(ctx: &Ctx, acc: &Account) -> Option<Provider> {
     let (authorize, token, scopes, client_id, client_secret, extra): (&str, &str, &[&str], _, _, &'static [_]) = match acc.sign_in {
