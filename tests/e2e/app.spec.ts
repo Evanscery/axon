@@ -19,7 +19,7 @@ test("the wizard sets up the user's own model server", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Choose a model service" })).toBeVisible();
   const start = page.getByRole("button", { name: "Start" });
-  await page.locator(".choices label", { hasText: "My own server" }).click();
+  await page.locator(".choices label", { hasText: "Other service or self-hosted" }).click();
   await expect(start).toBeDisabled();
   await page.getByLabel("Server address").fill(`${FAKE}/v1`);
   await page.getByLabel("Model name").fill("fake-model");
