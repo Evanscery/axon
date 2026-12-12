@@ -92,7 +92,7 @@ test("the language changes everywhere at once", async ({ page }) => {
   await tab(page, "Settings");
   await section(page, "Language").getByRole("button", { name: "日本語" }).click();
   await expect(page.getByRole("heading", { name: "設定", exact: true })).toBeVisible();
-  await expect(page.locator("nav")).toContainText("チャット");
+  await expect(page.locator("nav[aria-label=\"メニュー\"]")).toContainText("チャット");
   await expect(section(page, "ツールサービス").getByText("接続済み、ツール 1 個").first()).toBeVisible();
   await section(page, "言語").getByRole("button", { name: "English" }).click();
   await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
