@@ -1,6 +1,7 @@
 retry = Try again
 dismiss = Dismiss
 copy = Copy
+folder-choose = Choose…
 copied = Copied
 briefs-handled = Done
 phone-remove-ask = Remove the phone line? Its account and password are deleted from this device.

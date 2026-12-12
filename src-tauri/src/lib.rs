@@ -149,7 +149,7 @@ fn shell_state(app: AppHandle) -> Value {
     #[cfg(desktop)]
     {
         use tauri_plugin_autostart::ManagerExt;
-        json!({ "autostart": app.autolaunch().is_enabled().unwrap_or(false) })
+        json!({ "autostart": app.autolaunch().is_enabled().unwrap_or(false), "folders": true })
     }
     #[cfg(target_os = "android")]
     {
@@ -182,6 +182,26 @@ fn ask_background() {
 fn ask_alarms() {
     #[cfg(target_os = "android")]
     android::ask_exact_alarms();
+}
+
+/// A desktop: the system's folder picker, for the fields that take a folder. `None` when
+/// the user closed it, and always on a phone, where a folder has no path to give.
+#[tauri::command]
+async fn pick_folder(app: AppHandle) -> Option<String> {
+    #[cfg(desktop)]
+    {
+        use tauri_plugin_dialog::DialogExt;
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        app.dialog().file().pick_folder(move |picked| {
+            let _ = tx.send(picked);
+        });
+        rx.await.ok().flatten().and_then(|p| p.into_path().ok()).map(|p| p.display().to_string())
+    }
+    #[cfg(mobile)]
+    {
+        let _ = app;
+        None
+    }
 }
 
 /// The end of the app's own log, for the diagnostics in the advanced settings.
@@ -260,6 +280,7 @@ pub fn run() {
     {
         builder = builder
             .plugin(tauri_plugin_notification::init())
+            .plugin(tauri_plugin_dialog::init())
             .plugin(tauri_plugin_autostart::init(
                 tauri_plugin_autostart::MacosLauncher::LaunchAgent,
                 Some(vec!["--hidden"]),
@@ -302,7 +323,7 @@ pub fn run() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![rpc, shell_state, set_autostart, ask_background, ask_alarms, log_tail])
+        .invoke_handler(tauri::generate_handler![rpc, shell_state, set_autostart, ask_background, ask_alarms, log_tail, pick_folder])
         .run(tauri::generate_context!())
         .expect("the Axon window could not be created");
 }

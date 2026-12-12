@@ -1,5 +1,6 @@
 <script lang="ts">
   import Confirm from "./Confirm.svelte";
+  import FolderField from "./FolderField.svelte";
   // Outside agents (plugin external-agent): coding agents on this computer the assistant
   // hands tasks to. Advanced mode, desktops only.
   import { onMount } from "svelte";
@@ -125,11 +126,7 @@
       {:else}
         <p class="small muted">{t("externals-preset-note", { command: `${form.command} ${form.args}` })}</p>
       {/if}
-      <label class="field">
-        <span>{t("externals-folder")}</span>
-        <input type="text" bind:value={form.folder} required spellcheck="false" placeholder="C:\Users\…\code\app" />
-        <small>{t("externals-folder-note")}</small>
-      </label>
+      <FolderField bind:value={form.folder} label={t("externals-folder")} note={t("externals-folder-note")} placeholder="C:\Users\…\code\app" />
       <fieldset class="field">
         <span>{t("externals-allow")}</span>
         {#each ["read", "edit", "all"] as a (a)}

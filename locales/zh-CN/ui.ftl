@@ -1,6 +1,7 @@
 retry = 重试
 dismiss = 关闭
 copy = 复制
+folder-choose = 选择…
 copied = 已复制
 briefs-handled = 已处理
 phone-remove-ask = 移除电话线路？将删除本机保存的线路账号与密码。
