@@ -503,11 +503,11 @@ async fn a_call_the_model_asks_for_waits_for_the_user_and_some_numbers_are_never
     // Emergency numbers, however they are written, whoever asks.
     for number in ["110", "1 1 0", "１１９", "911"] {
         let e = w.place(number, "agent:chat:r1").await.unwrap_err().to_string();
-        assert!(e.contains("never called by the assistant"), "{number}: {e}");
+        assert!(e.contains("on the never-call list"), "{number}: {e}");
         assert!(w.place(number, "ui").await.is_err());
     }
     let e = w.place("tomorrow", "agent:chat:r1").await.unwrap_err().to_string();
-    assert!(e.contains("not a phone number"), "{e}");
+    assert!(e.contains("not a number that can be dialled"), "{e}");
 
     // The model's call waits.
     let call = w.place("0312345678", "agent:chat:r1").await.unwrap();
@@ -515,7 +515,7 @@ async fn a_call_the_model_asks_for_waits_for_the_user_and_some_numbers_are_never
     assert_eq!(call.by, "agent:chat:r1");
     let dial = json!({ "call": call.id });
     let e = w.ask::<Call>(call::DIAL, dial.clone(), "agent:chat:r1").await.unwrap_err().to_string();
-    assert!(e.contains("only when the user confirms"), "{e}");
+    assert!(e.contains("Waiting for confirmation"), "{e}");
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert!(w.phone.seen(|s| s.invited.is_empty()), "nothing was dialled");
     let waiting: Vec<Call> = w.ask(call::LIST, json!({ "state": "waiting" }), "ui").await.unwrap();
@@ -523,7 +523,7 @@ async fn a_call_the_model_asks_for_waits_for_the_user_and_some_numbers_are_never
 
     // Confirming needs something that can talk.
     let e = w.ask::<Call>(call::DIAL, dial.clone(), "ui").await.unwrap_err().to_string();
-    assert!(e.contains("Nothing on this device can speak"), "{e}");
+    assert!(e.contains("No call voice is available"), "{e}");
     w.k.invoke(call::VOICE, json!({ "ready": false, "error": "no speech key" }), "voice").await.unwrap();
     let e = w.ask::<Call>(call::DIAL, dial.clone(), "ui").await.unwrap_err().to_string();
     assert!(e.contains("no speech key"), "{e}");
@@ -564,7 +564,7 @@ async fn a_call_to_the_number_is_answered_and_ends_when_the_voice_is_done() {
     let ended = w.until(State::Ended).await;
     assert_eq!(ended.outcome, Some(Outcome::Completed));
     let item = w.handed_over().await;
-    assert_eq!(item.title, "Alice (alice) 的来电：已结束");
+    assert_eq!(item.title, "来电 Alice (alice)：已结束");
     assert_eq!(item.from.as_deref(), Some("Alice (alice)"));
     assert_eq!(item.text, "助手: Hello, this is an assistant.\n对方: Please call back tomorrow.");
     assert!(w.ears.lock().unwrap().heard.iter().all(|s| *s == linear(PHONE_BYTE)));
@@ -662,6 +662,6 @@ async fn the_user_listens_in_and_takes_the_call_over_and_the_voice_leaving_then_
 
     // Only a call under way can be heard.
     let e = w.ask::<Call>(call::TAKE, id, "ui").await.unwrap_err().to_string();
-    assert!(e.contains("not under way"), "{e}");
+    assert!(e.contains("not in progress"), "{e}");
     w.stop().await;
 }

@@ -203,8 +203,8 @@ async fn a_service_not_set_up_sends_nothing_and_says_what_is_missing() {
         assert_eq!(serde_json::to_value(r.egress).unwrap(), "none", "nothing leaves until it is set up");
     }
     let err = k.invoke(push::NTFY_TEST, json!({}), "ui").await.unwrap_err().to_string();
-    assert!(err.contains("topic"), "{err}");
+    assert!(err.contains("Topic"), "{err}");
     let err = k.invoke(push::TELEGRAM_CHATS, json!({}), "ui").await.unwrap_err().to_string();
-    assert!(err.contains("bot"), "{err}");
+    assert!(err.contains("Bot"), "{err}");
     k.stop().await;
 }

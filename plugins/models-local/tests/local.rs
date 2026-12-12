@@ -298,7 +298,7 @@ async fn a_download_that_stops_is_continued_and_a_wrong_file_is_thrown_away() {
     let seen = w.until("small", FileState::Failed).await;
     let failed = seen.last().unwrap();
     assert_eq!(failed.have, 20);
-    assert!(failed.error.as_deref().unwrap().contains("Start it again"), "{:?}", failed.error);
+    assert!(failed.error.as_deref().unwrap().contains("Downloading again resumes"), "{:?}", failed.error);
     assert_eq!(w.list().await[0].state, FileState::Failed);
 
     // The second try asks only for what is missing.
@@ -312,7 +312,7 @@ async fn a_download_that_stops_is_continued_and_a_wrong_file_is_thrown_away() {
     let mut w = world(vec![Serve::Whole], &"0".repeat(64)).await;
     w.ask(local::FETCH, json!({ "model": "small" })).await.unwrap();
     let seen = w.until("small", FileState::Failed).await;
-    assert!(seen.last().unwrap().error.as_deref().unwrap().contains("not the one that was announced"));
+    assert!(seen.last().unwrap().error.as_deref().unwrap().contains("File check failed"));
     assert!(!w.dir.join("small.gguf").exists() && !w.dir.join("small.gguf.part").exists());
     w.k.stop().await;
 
@@ -328,7 +328,7 @@ async fn a_download_that_stops_is_continued_and_a_wrong_file_is_thrown_away() {
 async fn a_model_answers_once_its_file_is_here_and_its_words_follow_the_call() {
     let mut w = world(vec![Serve::Whole], BODY_SHA256).await;
     let absent = w.ask(local::CHAT, w.chat("small", "hi")).await.unwrap_err().to_string();
-    assert!(absent.contains("Small 1B is not on this device yet"), "{absent}");
+    assert!(absent.contains("Small 1B is not downloaded"), "{absent}");
 
     w.ask(local::FETCH, json!({ "model": "small" })).await.unwrap();
     w.until("small", FileState::Ready).await;
@@ -403,7 +403,7 @@ async fn an_answer_nobody_waits_for_is_stopped_and_options_are_weighed() {
     assert!((chosen.probabilities.values().sum::<f64>() - 1.0).abs() < 1e-9);
     for bad in [vec!["A"], vec!["A", "A"]] {
         let refused = w.ask(local::CHOOSE, json!({ "model": "mine", "messages": [], "options": bad })).await.unwrap_err().to_string();
-        assert!(refused.contains("at least two options"), "{refused}");
+        assert!(refused.contains("At least two different options"), "{refused}");
     }
     w.k.stop().await;
 }
