@@ -1,6 +1,7 @@
 retry = もう一度試す
 dismiss = 閉じる
 copy = コピー
+folder-choose = 選択…
 copied = コピー済み
 briefs-handled = 処理済み
 phone-remove-ask = 電話回線を削除しますか？この端末に保存した回線のアカウントとパスワードを削除します。

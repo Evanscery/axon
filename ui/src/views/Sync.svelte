@@ -7,6 +7,7 @@
   import { t } from "../lib/i18n.svelte";
   import ProblemNote from "./ProblemNote.svelte";
   import Confirm from "./Confirm.svelte";
+  import FolderField from "./FolderField.svelte";
 
   interface Status {
     configured: boolean; connected: boolean; last?: number; error?: string; problem?: string;
@@ -137,11 +138,7 @@
           <label><input type="radio" bind:group={where.storage} value="folder" /> {t("sync-folder")}</label>
         </div>
         {#if where.storage === "folder"}
-          <label class="field">
-            <span>{t("sync-folder-path")}</span>
-            <input type="text" bind:value={where.folder} required spellcheck="false" placeholder="C:\Users\…\OneDrive\Axon" />
-            <small>{t("sync-folder-note")}</small>
-          </label>
+          <FolderField bind:value={where.folder} label={t("sync-folder-path")} note={t("sync-folder-note")} placeholder="C:\Users\…\OneDrive\Axon" />
         {:else}
           <label class="field">
             <span>{t("sync-url")}</span>
