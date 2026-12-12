@@ -30,6 +30,8 @@ export type Tab = "briefs" | "chat" | "calls" | "tasks" | "settings";
 export const app = $state({
   host: null as HostState | null,
   tab: "briefs" as Tab,
+  /** A settings section to bring into view once the settings are on screen. */
+  section: null as string | null,
   /** What went wrong last, shown until dismissed. */
   error: null as Problem | null,
   advanced: localStorage.getItem("axon.advanced") === "1",
@@ -40,6 +42,12 @@ export const app = $state({
 function take(state: HostState) {
   app.host = state;
   setLocale(state.locale);
+}
+
+/** Goes to a tab, and on the settings tab to one section of it. */
+export function open(tab: Tab, section?: string) {
+  app.tab = tab;
+  app.section = section ?? null;
 }
 
 export const plugin = (id: string) => app.host?.plugins.find((p) => p.id === id);

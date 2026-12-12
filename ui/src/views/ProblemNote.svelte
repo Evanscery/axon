@@ -1,6 +1,6 @@
 <script lang="ts">
   // One problem: the sentence, a way to where it is fixed, and the original words folded away.
-  import { app } from "../lib/app.svelte";
+  import { app, open } from "../lib/app.svelte";
   import { t } from "../lib/i18n.svelte";
   import type { Problem } from "../lib/problem";
 
@@ -9,8 +9,8 @@
 
 <div class="problem-note">
   <p>{problem.text}</p>
-  {#if problem.fix && problem.fix !== app.tab}
-    <button type="button" class="btn quiet go" onclick={() => (app.tab = problem.fix!)}>{t(`problem-go-${problem.fix}`)}</button>
+  {#if problem.fix && (problem.fix !== app.tab || problem.section)}
+    <button type="button" class="btn quiet go" onclick={() => open(problem.fix!, problem.section)}>{t(`problem-go-${problem.fix}`)}</button>
   {/if}
   {#if problem.detail && problem.detail !== problem.text}
     <details><summary class="small muted">{t("details")}</summary><p class="small muted raw">{problem.detail}</p></details>

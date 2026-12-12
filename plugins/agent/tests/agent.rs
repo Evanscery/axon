@@ -145,6 +145,18 @@ async fn a_chat_session_continues_and_is_not_offered_the_notification_tool() {
     assert_eq!(sessions[1]["title"], "first");
     let transcript: Value = k.invoke(agent::TRANSCRIPT, json!({ "session": "s1" }), "ui").await.unwrap();
     assert_eq!(transcript.as_array().unwrap().len(), 4);
+
+    // Deleted, a conversation is gone from the list, its transcript and recall.
+    let gone: Value = k.invoke(agent::FORGET, json!({ "session": "s1" }), "ui").await.unwrap();
+    assert_eq!(gone["forgotten"], true);
+    let sessions: Value = k.invoke(agent::SESSIONS, json!({}), "ui").await.unwrap();
+    assert_eq!(sessions.as_array().unwrap().len(), 1);
+    let transcript: Value = k.invoke(agent::TRANSCRIPT, json!({ "session": "s1" }), "ui").await.unwrap();
+    assert_eq!(transcript, json!([]));
+    let found: Value = k.invoke(agent::RECALL, json!({ "query": "first" }), "ui").await.unwrap();
+    assert_eq!(found, json!([]));
+    let again: Value = k.invoke(agent::FORGET, json!({ "session": "s1" }), "ui").await.unwrap();
+    assert_eq!(again["forgotten"], false);
 }
 
 #[tokio::test]

@@ -2,7 +2,7 @@
   import { onMount } from "svelte";
   import ProblemNote from "./ProblemNote.svelte";
   import { reported } from "../lib/problem";
-  import { app, attempt } from "../lib/app.svelte";
+  import { app, open, attempt } from "../lib/app.svelte";
   import { call, onEvent } from "../lib/host";
   import { languages, t, time } from "../lib/i18n.svelte";
 
@@ -130,7 +130,7 @@
   {#if loaded && blocked}
     <div class="held" role="status">
       <ProblemNote problem={blocked} />
-      <button class="btn quiet" onclick={() => (app.tab = "settings")}>{t("calls-settings")}</button>
+      <button class="btn quiet" onclick={() => open("settings", "phone")}>{t("calls-settings")}</button>
     </div>
   {/if}
 

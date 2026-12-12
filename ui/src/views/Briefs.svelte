@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { app, attempt, plugin } from "../lib/app.svelte";
+  import { app, open as goTo, attempt, plugin } from "../lib/app.svelte";
   import { call, onEvent } from "../lib/host";
   import { t, time } from "../lib/i18n.svelte";
   import Attention from "./Attention.svelte";
@@ -179,7 +179,7 @@
       <p>{t("briefs-empty")}</p>
       <p class="small muted">{t("briefs-empty-note")}</p>
       {#if accounts === 0}
-        <div><button class="btn primary" onclick={() => (app.tab = "settings")}>{t("briefs-add-mail")}</button></div>
+        <div><button class="btn primary" onclick={() => goTo("settings", "mail")}>{t("briefs-add-mail")}</button></div>
       {/if}
     </div>
   {:else}
