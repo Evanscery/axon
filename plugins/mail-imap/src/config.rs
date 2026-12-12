@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 #[serde(default)]
 pub struct MailConfig {
     /// Mail accounts to watch and send from.
-    #[schemars(extend("x-level" = "basic"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub accounts: Vec<Account>,
     /// Account used for new mail when none is named. Empty: the first account.
     #[schemars(extend("x-level" = "basic"))]
@@ -15,10 +15,10 @@ pub struct MailConfig {
     #[schemars(extend("x-level" = "advanced"))]
     pub backfill: u32,
     /// Renew the IDLE command this often, in minutes. Servers drop an IDLE after 30.
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub idle_minutes: u32,
     /// Characters of a mail's text handed over with each new mail.
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub body_chars: usize,
     /// Read this many of the newest sent messages once, to learn whom the user writes to.
     /// 0: off.

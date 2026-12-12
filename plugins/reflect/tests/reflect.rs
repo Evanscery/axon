@@ -165,8 +165,8 @@ async fn wasted_wake_ups_raise_the_threshold_and_the_change_can_be_taken_back() 
     assert_eq!(all.len(), 1, "eight senders with one mail each: no sender has a record yet");
     let p = &all[0];
     assert_eq!((p.by.as_str(), p.state), ("statistics", State::Applied));
-    assert_eq!(p.summary, "Alert you at once less readily at the “Standard” level (0.75 → 0.80)");
-    assert_eq!(p.reason, "Of the last 8 times you were alerted at once, 6 were not worth it.");
+    assert_eq!(p.summary, "Fewer instant pushes at “Standard” (0.75 → 0.80)");
+    assert_eq!(p.reason, "6 of the last 8 instant pushes were marked unneeded.");
     assert_eq!(p.evidence.len(), 5);
     assert_eq!(p.evidence[0], "Mail 1: nothing worth telling you");
     assert_eq!(changed.recv().await.unwrap().payload["id"].as_i64(), Some(p.id));
@@ -183,9 +183,9 @@ async fn wasted_wake_ups_raise_the_threshold_and_the_change_can_be_taken_back() 
         json!({ "changes": [{ "id": "wake", "path": ["levels", "standard", "immediate"] }] })
     );
     let again = proposal(&w.k, reflect::UNDO, json!({ "id": p.id }), "ui").await.unwrap_err();
-    assert!(again.contains("Only a change that is in effect can be undone."), "{again}");
+    assert!(again.contains("Only an applied change can be undone."), "{again}");
     let none = proposal(&w.k, reflect::UNDO, json!({ "id": 99 }), "ui").await.unwrap_err();
-    assert!(none.contains("There is no proposal 99."), "{none}");
+    assert!(none.contains("No proposal 99."), "{none}");
 }
 
 #[tokio::test]
@@ -211,10 +211,10 @@ async fn a_sender_gets_a_weight_from_their_record_and_what_the_user_set_stays() 
     assert_eq!(w.config.calls(settings::EVOLVE), vec![prior("boss@corp.test", 0.21), prior("news@shop.test", -0.18)]);
 
     let all = log(&w.k).await;
-    assert_eq!(all[0].summary, "Pay less attention to news@shop.test");
-    assert_eq!(all[0].reason, "Of what arrived from this sender and reached you, 0 were worth it and 3 were not.");
+    assert_eq!(all[0].summary, "Lower priority of news@shop.test");
+    assert_eq!(all[0].reason, "Pushes from this sender: 0 useful, 3 unneeded.");
     assert_eq!(all[0].evidence, ["Sale 1: nothing worth telling you", "Sale 2: nothing worth telling you", "Sale 3: nothing worth telling you"]);
-    assert_eq!(all[1].summary, "Pay more attention to boss@corp.test");
+    assert_eq!(all[1].summary, "Raise priority of boss@corp.test");
     assert_eq!(all[1].evidence[0], "Report 4: you found it useful");
 }
 
@@ -297,7 +297,7 @@ async fn objections_are_saved_up_for_one_reflection_run_whose_changes_can_be_und
     let all = log(&w.k).await;
     assert_eq!(all.len(), 2);
     assert!(all.iter().all(|p| p.by == "agent:reflect:run1" && p.state == State::Applied));
-    assert_eq!(all[0].summary, "Keep a procedure: expense-report");
+    assert_eq!(all[0].summary, "New skill: expense-report");
     assert_eq!(all[1].summary, "Remember: Does not want gym newsletters");
     assert_eq!(all[1].reason, "They object to every gym mailing.");
     assert_eq!(all[1].evidence, ["Weekly digest from the gym: \"I never read these\""]);
@@ -341,7 +341,7 @@ async fn with_review_on_nothing_changes_until_the_user_says_yes() {
     assert_eq!(yes.state, State::Applied);
     assert_eq!(w.config.calls(settings::EVOLVE), vec![threshold_change(0.8)]);
     let err = proposal(&w.k, reflect::DECIDE, json!({ "id": waiting[0].id, "approve": false }), "ui").await.unwrap_err();
-    assert!(err.contains("not waiting for an answer"), "{err}");
+    assert!(err.contains("not pending"), "{err}");
 
     // The model's proposals wait as well, and one run may make only so many.
     let learn = json!({
@@ -370,14 +370,14 @@ async fn the_log_is_written_in_the_users_language() {
     let w = world("zh-CN", "", mostly_wasted(), json!({}), silent()).await;
     pass(&w.k).await;
     let p = &log(&w.k).await[0];
-    assert_eq!(p.summary, "在“标准”档位下更少立即提醒你（0.75 → 0.80）");
-    assert_eq!(p.reason, "最近 8 次立即提醒里，有 6 次并不值得。");
+    assert_eq!(p.summary, "“标准”级别下减少立即推送（0.75 → 0.80）");
+    assert_eq!(p.reason, "最近 8 次立即推送中 6 次被标为不必要。");
     assert_eq!(p.evidence[0], "Mail 1：没有值得告诉你的内容");
 
     let w = world("ja", "", mostly_wasted(), json!({}), silent()).await;
     pass(&w.k).await;
     let p = &log(&w.k).await[0];
-    assert_eq!(p.summary, "「標準」レベルで、すぐに知らせる頻度を下げる（0.75 → 0.80）");
+    assert_eq!(p.summary, "「標準」で即時通知を減らす（0.75 → 0.80）");
     let err = proposal(&w.k, reflect::UNDO, json!({ "id": 99 }), "ui").await.unwrap_err();
-    assert!(err.contains("提案 99 はありません。"), "{err}");
+    assert!(err.contains("提案 99 が見つかりません。"), "{err}");
 }

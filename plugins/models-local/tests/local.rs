@@ -287,7 +287,7 @@ async fn a_model_on_offer_is_downloaded_checked_and_only_then_called_ready() {
 
     // Unknown names are refused in words, not looked for on disk.
     let unknown = w.ask(local::FETCH, json!({ "model": "../etc/passwd" })).await.unwrap_err().to_string();
-    assert!(unknown.contains("There is no model"), "{unknown}");
+    assert!(unknown.contains("No model named"), "{unknown}");
     w.k.stop().await;
 }
 
@@ -365,7 +365,7 @@ async fn a_model_answers_once_its_file_is_here_and_its_words_follow_the_call() {
     assert!(failed.contains("out of memory"), "{failed}");
     std::fs::write(w.dir.join("bad.gguf"), b"broken file").unwrap();
     let unloadable = w.ask(local::CHAT, w.chat("bad", "hi")).await.unwrap_err().to_string();
-    assert!(unloadable.contains("could not be started: not a GGUF file"), "{unloadable}");
+    assert!(unloadable.contains("could not start: not a GGUF file"), "{unloadable}");
 
     // Removing a model deletes its file, and it is asked for again like any other.
     w.ask(local::REMOVE, json!({ "model": "small" })).await.unwrap();

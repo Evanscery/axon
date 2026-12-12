@@ -55,9 +55,9 @@ async fn a_full_list_makes_the_model_tidy_up() {
     remember(&k, json!({ "text": "Lives in Kitakyushu; no car." })).await.unwrap();
     remember(&k, json!({ "text": "Works as a software engineer." })).await.unwrap();
     let err = remember(&k, json!({ "text": "Has a cat." })).await.unwrap_err();
-    assert!(err.contains("60 characters") && err.contains("57 are used"), "{err}");
+    assert!(err.contains("57 of 60 characters used"), "{err}");
     let err = remember(&k, json!({ "text": "x".repeat(41) })).await.unwrap_err();
-    assert!(err.contains("at most 40"), "{err}");
+    assert!(err.contains("At most 40"), "{err}");
 
     // Replacing counts the room the old entry frees.
     let s = remember(&k, json!({ "action": "replace", "old": "software", "text": "Engineer; has a cat." })).await.unwrap();
@@ -72,7 +72,7 @@ async fn an_edit_must_name_exactly_one_entry() {
     remember(&k, json!({ "text": "Sister: Mei." })).await.unwrap();
     remember(&k, json!({ "text": "Sister lives in Osaka." })).await.unwrap();
     let err = remember(&k, json!({ "action": "remove", "old": "Sister" })).await.unwrap_err();
-    assert!(err.contains("More than one"), "{err}");
+    assert!(err.contains("Several entries contain"), "{err}");
     let err = remember(&k, json!({ "action": "replace", "old": "brother", "text": "x" })).await.unwrap_err();
     assert!(err.contains("No entry contains"), "{err}");
     assert!(remember(&k, json!({ "action": "remove" })).await.is_err());
@@ -86,7 +86,7 @@ async fn the_section_and_the_refusals_are_in_the_users_language() {
     let text = snapshot(&k).await;
     assert!(text.contains("ユーザーについて分かっていること（12/60 文字使用）"), "{text}");
     let err = remember(&k, json!({ "action": "remove", "old": "東京" })).await.unwrap_err();
-    assert!(err.contains("「東京」を含む項目はありません"), "{err}");
+    assert!(err.contains("「東京」を含む項目がありません"), "{err}");
 
     let k = kernel("zh-CN").await;
     assert!(snapshot(&k).await.contains("你对用户的了解（已用 0/60 个字符）"));

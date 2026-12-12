@@ -329,7 +329,7 @@ async fn servers_that_cannot_be_used_say_why_and_others_still_work() {
     )
     .await;
     assert!(seen.remove("nowhere").unwrap().error.unwrap().starts_with("Could not connect"));
-    assert!(seen.remove("wrongkey").unwrap().error.unwrap().contains("refused the access token"));
+    assert!(seen.remove("wrongkey").unwrap().error.unwrap().contains("Access token refused"));
     assert_eq!(tools(&k), ["mcp.notes.echo"]);
     let listed: mcp::Servers = serde_json::from_value(k.invoke(mcp::SERVERS, json!({}), "ui").await.unwrap()).unwrap();
     let state = |id: &str| listed.servers.iter().find(|s| s.server == id).unwrap().clone();

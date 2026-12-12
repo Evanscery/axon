@@ -1,4 +1,4 @@
-audio-none = This system has no sound support in the app.
-audio-no-speaker = The speaker could not be used: { $error }
-audio-no-microphone = The microphone could not be used: { $error }
-audio-permission = Allow Axon to use the microphone, then take the call over again.
+audio-none = Audio devices are not supported on this system.
+audio-no-speaker = Speaker unavailable: { $error }
+audio-no-microphone = Microphone unavailable: { $error }
+audio-permission = Microphone permission needed; allow it and take over again.

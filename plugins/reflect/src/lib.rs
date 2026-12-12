@@ -57,13 +57,13 @@ pub struct ReflectConfig {
     #[schemars(extend("x-level" = "advanced"))]
     pub window_days: u32,
     /// Objections and pieces of multi-step work needed before the model is asked.
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub min_signals: u32,
     /// Token budget of one reflection run. 0: the model is never asked.
     #[schemars(extend("x-level" = "advanced"))]
     pub run_tokens: u64,
     /// Characters of collected material handed to the reflection run.
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub material_chars: usize,
     /// Changes one reflection run may make.
     #[schemars(extend("x-level" = "advanced"))]
@@ -75,7 +75,7 @@ pub struct ReflectConfig {
     #[schemars(extend("x-level" = "advanced"))]
     pub max_shift: f64,
     /// Tool calls a run needs to count as work worth learning a procedure from.
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub task_steps: usize,
 }
 
@@ -831,9 +831,9 @@ impl Plugin for Reflect {
         ctx.i18n.load(
             "reflect",
             &[
-                ("en", include_str!("../../../locales/en/reflect.ftl")),
-                ("zh-CN", include_str!("../../../locales/zh-CN/reflect.ftl")),
-                ("ja", include_str!("../../../locales/ja/reflect.ftl")),
+                ("en", include_str!("../../../locales/en/reflect.ftl")), ("en", include_str!("../../../locales/en/prompts/reflect.ftl")),
+                ("zh-CN", include_str!("../../../locales/zh-CN/reflect.ftl")), ("zh-CN", include_str!("../../../locales/zh-CN/prompts/reflect.ftl")),
+                ("ja", include_str!("../../../locales/ja/reflect.ftl")), ("ja", include_str!("../../../locales/ja/prompts/reflect.ftl")),
             ],
         )?;
         db::migrate(&ctx.store)?;

@@ -177,6 +177,7 @@
   {#if loaded && briefs.length === 0}
     <div class="empty stack">
       <p>{t("briefs-empty")}</p>
+      <p class="small muted">{t("briefs-empty-note")}</p>
       {#if accounts === 0}
         <div><button class="btn primary" onclick={() => (app.tab = "settings")}>{t("briefs-add-mail")}</button></div>
       {/if}
@@ -255,7 +256,7 @@
             <span class="rate">
               <button class="btn quiet" aria-pressed={brief.signal === "up"} onclick={() => feedback(brief, "up")}>{t("briefs-useful")}</button>
               <button class="btn quiet" aria-pressed={brief.signal === "down"} onclick={() => feedback(brief, "down")}>{t("briefs-not-useful")}</button>
-              <button class="btn quiet" aria-pressed={brief.signal === "muted"} onclick={() => feedback(brief, "muted")}>{t("briefs-mute")}</button>
+              <button class="btn quiet" aria-pressed={brief.signal === "muted"} onclick={() => feedback(brief, "muted")}>{t(brief.refs.some((r) => r.kind === "mail") ? "briefs-mute-sender" : "briefs-mute")}</button>
             </span>
           </div>
           {#if brief.id in silenced}

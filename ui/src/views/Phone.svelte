@@ -3,6 +3,8 @@
   // The phone line and the voice that speaks on it: what most people set, on one sheet.
   // Everything else of both plugins is under Advanced settings.
   import { onMount } from "svelte";
+  import ProblemNote from "./ProblemNote.svelte";
+  import { reported } from "../lib/problem";
   import { apply, attempt, plugin, type Change, type SecretChange } from "../lib/app.svelte";
   import { call, onEvent, openLink } from "../lib/host";
   import { languages, t } from "../lib/i18n.svelte";
@@ -88,12 +90,13 @@
           <p>{line?.address || `${sip?.config?.user}@${sip?.config?.server}`}</p>
           {#if line}
             <p class="small" class:bad={line.state !== "online" && line.state !== "connecting"}>
-              {t(`calls-line-${line.state}`)}{line.error ? ` ${line.error}` : ""}
+              {t(`calls-line-${line.state}`)}
             </p>
+            {#if line.error}<ProblemNote problem={reported(line.error, `calls-line-${line.state}`)} />{/if}
             {#if line.voice}
               <p class="small muted">{t("phone-voice-ready")}</p>
             {:else}
-              <p class="small bad">{line.voice_error ?? t("calls-voice-none")}</p>
+              <ProblemNote problem={reported(line.voice_error, "calls-voice-none")} />
             {/if}
           {/if}
         </div>

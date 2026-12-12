@@ -1,6 +1,8 @@
 <script lang="ts">
   import Confirm from "./Confirm.svelte";
   import { onMount } from "svelte";
+  import ProblemNote from "./ProblemNote.svelte";
+  import { reported } from "../lib/problem";
   import { app, apply, attempt, plugin } from "../lib/app.svelte";
   import { call, onEvent, openLink } from "../lib/host";
   import { t } from "../lib/i18n.svelte";
@@ -113,7 +115,7 @@
         <p>{s.id}</p>
         <p class="small where">{s.url || [s.command, ...(s.args ?? [])].join(" ")}</p>
         <p class="small" class:bad={st?.state === "failed"}>{line(st)}</p>
-        {#if st?.error}<p class="small bad">{st.error}</p>{/if}
+        {#if st?.error}<ProblemNote problem={reported(st.error, "tools-failed")} />{/if}
         {#if st?.state === "sign-in"}
           <div class="signin">
             <button class="btn primary" onclick={() => signIn(s.id)}>{t("tools-sign-in")}</button>

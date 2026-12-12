@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import ProblemNote from "./ProblemNote.svelte";
+  import { reported } from "../lib/problem";
   import { apply, attempt, plugin } from "../lib/app.svelte";
   import { call, onEvent, openLink } from "../lib/host";
   import { t } from "../lib/i18n.svelte";
@@ -119,9 +121,9 @@
     <div class="account">
       <div>
         <p>{a.address}</p>
-        <p class="small" class:bad={!!s?.error} title={s?.error ?? undefined}>{s ? t(`mail-state-${s.state}`) : ""}</p>
+        <p class="small" class:bad={!!s?.error}>{s ? t(`mail-state-${s.state}`) : ""}</p>
         {#if s?.state === "sign_in"}
-          {#if s.error}<p class="small bad">{s.error}</p>{/if}
+          {#if s.error}<ProblemNote problem={reported(s.error, `mail-state-${s.state}`)} />{/if}
           <div class="signin">
             <button class="btn primary" onclick={() => signIn(a.id)}>{t("mail-sign-in")}</button>
             <small class="muted">{t("tools-sign-in-note")}</small>

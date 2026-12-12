@@ -181,7 +181,7 @@ api = "{base}"
 
     // The test button, and a bot token that is wrong.
     k.invoke(push::NTFY_TEST, json!({}), "ui").await.unwrap();
-    assert_eq!(seen.lock().unwrap().ntfy.last().unwrap().1["title"], "Axon test notification");
+    assert_eq!(seen.lock().unwrap().ntfy.last().unwrap().1["title"], "Test notification");
     secrets.set("telegram/token", "999:wrong").unwrap();
     let err = k.invoke(push::TELEGRAM_TEST, json!({}), "ui").await.unwrap_err().to_string();
     assert!(err.contains("Unauthorized") && !err.contains("999:wrong"), "{err}");

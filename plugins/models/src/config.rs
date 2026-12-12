@@ -89,7 +89,7 @@ pub struct Provider {
     #[schemars(extend("x-level" = "advanced"))]
     pub mine: bool,
     /// Extra HTTP headers.
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub headers: BTreeMap<String, String>,
 }
 
@@ -144,12 +144,12 @@ pub struct RoleModel {
     #[schemars(extend("x-level" = "advanced"))]
     pub window: u32,
     /// Whether the model can be relied on to call tools.
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub tools: bool,
     #[schemars(extend("x-level" = "advanced"))]
     pub temperature: Option<f32>,
     /// Tried in order when the model above fails.
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub fallback: Vec<Target>,
 }
 

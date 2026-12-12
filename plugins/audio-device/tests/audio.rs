@@ -209,7 +209,7 @@ async fn a_call_is_played_and_the_microphone_is_opened_only_once_it_is_taken() {
     let gone = tokio::time::timeout(Duration::from_secs(5), async { while end.rx.recv().await.is_some() {} }).await;
     assert!(gone.is_ok(), "the line sees nobody listening");
     let state: AudioState = serde_json::from_value(k.invoke(audio::STATE, serde_json::json!({}), "ui").await.unwrap()).unwrap();
-    assert_eq!(state.error.as_deref(), Some("The speaker could not be used: device in use"));
+    assert_eq!(state.error.as_deref(), Some("Speaker unavailable: device in use"));
 
     // A microphone the user has not allowed: they are told to allow it.
     fake.broken.store(false, Ordering::SeqCst);
@@ -223,11 +223,11 @@ async fn a_call_is_played_and_the_microphone_is_opened_only_once_it_is_taken() {
     for _ in 0..300 {
         let state: AudioState = serde_json::from_value(k.invoke(audio::STATE, serde_json::json!({}), "ui").await.unwrap()).unwrap();
         said = state.error;
-        if said.as_deref().is_some_and(|s| !s.starts_with("The speaker")) {
+        if said.as_deref().is_some_and(|s| !s.starts_with("Speaker unavailable")) {
             break;
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
-    assert_eq!(said.as_deref(), Some("Allow Axon to use the microphone, then take the call over again."));
+    assert_eq!(said.as_deref(), Some("Microphone permission needed; allow it and take over again."));
     k.stop().await;
 }

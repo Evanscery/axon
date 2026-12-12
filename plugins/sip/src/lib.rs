@@ -652,9 +652,9 @@ impl Plugin for Sip {
         ctx.i18n.load(
             "sip",
             &[
-                ("en", include_str!("../../../locales/en/sip.ftl")),
-                ("zh-CN", include_str!("../../../locales/zh-CN/sip.ftl")),
-                ("ja", include_str!("../../../locales/ja/sip.ftl")),
+                ("en", include_str!("../../../locales/en/sip.ftl")), ("en", include_str!("../../../locales/en/prompts/sip.ftl")),
+                ("zh-CN", include_str!("../../../locales/zh-CN/sip.ftl")), ("zh-CN", include_str!("../../../locales/zh-CN/prompts/sip.ftl")),
+                ("ja", include_str!("../../../locales/ja/sip.ftl")), ("ja", include_str!("../../../locales/ja/prompts/sip.ftl")),
             ],
         )?;
         db::migrate(&ctx.store)?;

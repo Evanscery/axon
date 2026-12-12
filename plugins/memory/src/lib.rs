@@ -265,9 +265,9 @@ impl Plugin for Memory {
         ctx.i18n.load(
             "memory",
             &[
-                ("en", include_str!("../../../locales/en/memory.ftl")),
-                ("zh-CN", include_str!("../../../locales/zh-CN/memory.ftl")),
-                ("ja", include_str!("../../../locales/ja/memory.ftl")),
+                ("en", include_str!("../../../locales/en/memory.ftl")), ("en", include_str!("../../../locales/en/prompts/memory.ftl")),
+                ("zh-CN", include_str!("../../../locales/zh-CN/memory.ftl")), ("zh-CN", include_str!("../../../locales/zh-CN/prompts/memory.ftl")),
+                ("ja", include_str!("../../../locales/ja/memory.ftl")), ("ja", include_str!("../../../locales/ja/prompts/memory.ftl")),
             ],
         )?;
         ctx.store.migrate(

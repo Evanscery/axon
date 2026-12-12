@@ -1,5 +1,7 @@
 <script lang="ts">
   import { serviceName } from "../lib/names";
+  import ProblemNote from "./ProblemNote.svelte";
+  import { reported } from "../lib/problem";
   import { onMount } from "svelte";
   import { app, apply, attempt, plugin, setAdvanced } from "../lib/app.svelte";
   import { call, onDevice, shell } from "../lib/host";
@@ -291,7 +293,7 @@
             <span class="small" class:bad={p.state !== "started"}>{t(`plugin-${p.state}`)}</span>
           </summary>
           <div class="inner stack">
-            {#if p.state === "failed" || p.state === "refused"}<p class="small held">{p.error ?? p.detail}</p>{/if}
+            {#if p.state === "failed" || p.state === "refused"}<div class="held"><ProblemNote problem={reported(p.error ?? p.detail, `plugin-${p.state}`)} /></div>{/if}
             <label class="advanced">
               <input type="checkbox" checked={p.state !== "disabled"}
                 onchange={(e) => attempt(() => apply([{ id: p.id, disabled: e.currentTarget.checked ? null : true }]))} />

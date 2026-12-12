@@ -40,11 +40,11 @@ pub struct SchedulerConfig {
     #[schemars(extend("x-level" = "advanced", "x-evolvable" = false))]
     pub max_tasks: u32,
     /// A task that fires this many minutes after it was due counts as late.
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub late_after_minutes: u32,
     /// Longest the scheduler sleeps before it looks at the clock again, in seconds.
     /// Covers device sleep and clock changes.
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub poll_seconds: f64,
 }
 
@@ -408,9 +408,9 @@ impl Plugin for Scheduler {
         ctx.i18n.load(
             "scheduler",
             &[
-                ("en", include_str!("../../../locales/en/scheduler.ftl")),
-                ("zh-CN", include_str!("../../../locales/zh-CN/scheduler.ftl")),
-                ("ja", include_str!("../../../locales/ja/scheduler.ftl")),
+                ("en", include_str!("../../../locales/en/prompts/scheduler.ftl")),
+                ("zh-CN", include_str!("../../../locales/zh-CN/prompts/scheduler.ftl")),
+                ("ja", include_str!("../../../locales/ja/prompts/scheduler.ftl")),
             ],
         )?;
         ctx.store.migrate(

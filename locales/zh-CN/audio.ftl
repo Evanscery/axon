@@ -1,4 +1,4 @@
-audio-none = 应用在这个系统上不支持声音设备。
-audio-no-speaker = 无法使用扬声器：{ $error }
-audio-no-microphone = 无法使用麦克风：{ $error }
-audio-permission = 请允许 Axon 使用麦克风，然后再点一次接管。
+audio-none = 此系统不支持音频设备。
+audio-no-speaker = 扬声器不可用：{ $error }
+audio-no-microphone = 麦克风不可用：{ $error }
+audio-permission = 需要麦克风权限，授权后重新接管。

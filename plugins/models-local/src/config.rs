@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 pub struct LocalConfig {
     /// Folder the model files are kept in. The app sets it; any other `.gguf` file put
     /// there is offered too.
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub dir: String,
     /// Context window models are run with, in tokens. A larger one remembers more of a
     /// conversation and needs more memory.
@@ -22,7 +22,7 @@ pub struct LocalConfig {
     #[schemars(extend("x-level" = "advanced"))]
     pub max_tokens: u32,
     /// The models on offer. Each is one GGUF file at an address, with its checksum.
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub catalog: Vec<Entry>,
 }
 

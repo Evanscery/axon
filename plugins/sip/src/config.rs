@@ -48,19 +48,19 @@ pub struct SipConfig {
     #[schemars(extend("x-level" = "advanced"))]
     pub proxy: String,
     /// Local port for signalling. 0: any free port.
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub port: u16,
     /// Local ports for audio, first and last. 0: any free port.
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub audio_port_first: u16,
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub audio_port_last: u16,
     /// Renew the registration this often, in seconds.
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub register_seconds: u32,
     /// After a call ends, wait this long for the last words of its transcript before
     /// handing it over, in milliseconds.
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub settle_ms: u64,
 }
 

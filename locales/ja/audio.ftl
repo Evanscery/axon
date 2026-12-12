@@ -1,4 +1,4 @@
-audio-none = このシステムではアプリから音声デバイスを使えません。
-audio-no-speaker = スピーカーを使えませんでした：{ $error }
-audio-no-microphone = マイクを使えませんでした：{ $error }
-audio-permission = Axon にマイクの使用を許可してから、もう一度「代わる」を押してください。
+audio-none = このシステムはオーディオ機器に対応していません。
+audio-no-speaker = スピーカーを使用できません：{ $error }
+audio-no-microphone = マイクを使用できません：{ $error }
+audio-permission = マイクの許可が必要です。許可してから再度引き継いでください。

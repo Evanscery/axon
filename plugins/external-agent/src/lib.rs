@@ -38,7 +38,7 @@ fn idle_default() -> f64 {
 #[serde(default)]
 pub struct ExternalConfig {
     /// The agents, by a short name of letters, digits, `_` and `-`.
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub agents: BTreeMap<String, AgentConfig>,
     /// Longest one task may take, in minutes; then it is cancelled.
     #[schemars(extend("x-level" = "advanced"))]

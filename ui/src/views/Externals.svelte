@@ -3,6 +3,8 @@
   // Outside agents (plugin external-agent): coding agents on this computer the assistant
   // hands tasks to. Advanced mode, desktops only.
   import { onMount } from "svelte";
+  import ProblemNote from "./ProblemNote.svelte";
+  import { reported } from "../lib/problem";
   import { apply, attempt, plugin } from "../lib/app.svelte";
   import { call } from "../lib/host";
   import { t } from "../lib/i18n.svelte";
@@ -156,7 +158,7 @@
           <p>{id}</p>
           <p class="small" class:bad={st?.state === "failed"}>{line(id, c)}</p>
           <p class="small muted where">{c.folder}</p>
-          {#if st?.error}<pre class="small bad">{st.error}</pre>{/if}
+          {#if st?.error}<ProblemNote problem={reported(st.error, "externals-failed")} />{/if}
         </div>
         <div class="row">
           <button class="btn quiet" onclick={() => open(id)}>{t("settings-change")}</button>
@@ -183,6 +185,5 @@
   .what { min-width: 0; }
   .where { overflow-wrap: anywhere; }
   .bad { color: var(--spike); }
-  pre { white-space: pre-wrap; margin: 0.2rem 0 0; font: inherit; }
   .row { flex-wrap: wrap; }
 </style>

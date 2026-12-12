@@ -29,10 +29,10 @@ use serde::{Deserialize, Serialize};
 pub struct SkillsConfig {
     /// Characters the skill list in the prompt may hold: the names and descriptions of
     /// the skills that are switched on.
-    #[schemars(extend("x-level" = "advanced", "x-evolvable" = false))]
+    #[schemars(extend("x-level" = "internal", "x-evolvable" = false))]
     pub index_chars: usize,
     /// Characters of a description shown in the prompt; a longer one is cut there.
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub description_chars: usize,
     /// Longest skill body, in characters.
     #[schemars(extend("x-level" = "advanced", "x-evolvable" = false))]
@@ -398,9 +398,9 @@ impl Plugin for Skills {
         ctx.i18n.load(
             "skills",
             &[
-                ("en", include_str!("../../../locales/en/skills.ftl")),
-                ("zh-CN", include_str!("../../../locales/zh-CN/skills.ftl")),
-                ("ja", include_str!("../../../locales/ja/skills.ftl")),
+                ("en", include_str!("../../../locales/en/skills.ftl")), ("en", include_str!("../../../locales/en/prompts/skills.ftl")),
+                ("zh-CN", include_str!("../../../locales/zh-CN/skills.ftl")), ("zh-CN", include_str!("../../../locales/zh-CN/prompts/skills.ftl")),
+                ("ja", include_str!("../../../locales/ja/skills.ftl")), ("ja", include_str!("../../../locales/ja/prompts/skills.ftl")),
             ],
         )?;
         ctx.store.migrate(

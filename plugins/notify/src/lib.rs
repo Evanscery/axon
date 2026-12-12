@@ -25,7 +25,7 @@ pub struct NotifyConfig {
     #[schemars(extend("x-level" = "advanced"))]
     pub keep: u32,
     /// Longest body, in characters. A longer one is refused so the model shortens it.
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub body_chars: usize,
 }
 

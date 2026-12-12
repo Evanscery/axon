@@ -66,7 +66,7 @@ pub struct JudgeConfig {
     #[schemars(extend("x-level" = "advanced"))]
     pub mine: bool,
     /// `model`: the gateway role that answers.
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub role: String,
     #[schemars(extend("x-level" = "advanced"))]
     pub timeout_ms: u64,
@@ -74,7 +74,7 @@ pub struct JudgeConfig {
     #[schemars(extend("x-level" = "advanced"))]
     pub retries: u32,
     /// Questions sent in one request; more are split over several.
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub questions_per_request: usize,
 }
 

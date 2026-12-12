@@ -38,13 +38,13 @@ pub struct ContextConfig {
     pub instructions: String,
     /// Capabilities that add a section to the prompt. `stable` sections change rarely and
     /// sit in the cached part; the others are shown with each turn.
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub sections: Vec<SectionRef>,
     /// Characters of an item's text shown in a wake run.
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub item_chars: usize,
     /// Characters of each item's text shown in a batch run.
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub batch_item_chars: usize,
     /// Old turns are folded into a summary when the conversation fills this share of the
     /// space left for it …
@@ -54,13 +54,13 @@ pub struct ContextConfig {
     #[schemars(extend("x-level" = "advanced"))]
     pub compact_to: f64,
     /// Window assumed for a role the model gateway does not describe.
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub default_window: u32,
     /// Below this confidence the model is told the judge was unsure.
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub unsure_below: f64,
     /// Days a text kept out of the context stays readable.
-    #[schemars(extend("x-level" = "advanced"))]
+    #[schemars(extend("x-level" = "internal"))]
     pub spill_days: u32,
 }
 
@@ -151,9 +151,9 @@ impl Plugin for Context {
         ctx.i18n.load(
             "context",
             &[
-                ("en", include_str!("../../../locales/en/context.ftl")),
-                ("zh-CN", include_str!("../../../locales/zh-CN/context.ftl")),
-                ("ja", include_str!("../../../locales/ja/context.ftl")),
+                ("en", include_str!("../../../locales/en/prompts/context.ftl")),
+                ("zh-CN", include_str!("../../../locales/zh-CN/prompts/context.ftl")),
+                ("ja", include_str!("../../../locales/ja/prompts/context.ftl")),
             ],
         )?;
         ctx.store.migrate(

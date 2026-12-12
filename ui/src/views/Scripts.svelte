@@ -3,6 +3,8 @@
   // Scripts the user writes (plugin script-host): JavaScript that gives the assistant
   // tools and acts on events. Shown in advanced mode only.
   import { onMount } from "svelte";
+  import ProblemNote from "./ProblemNote.svelte";
+  import { reported } from "../lib/problem";
   import { apply, attempt, plugin } from "../lib/app.svelte";
   import { call } from "../lib/host";
   import { t } from "../lib/i18n.svelte";
@@ -106,7 +108,7 @@ axon.tool("days_until", {
         <div class="what">
           <p>{id}</p>
           <p class="small" class:bad={st?.state === "failed"}>{line(st)}</p>
-          {#if st?.error}<pre class="small bad">{st.error}</pre>{/if}
+          {#if st?.error}<ProblemNote problem={reported(st.error, "scripts-failed")} />{/if}
           {#if st?.tools.length}<p class="small muted names">{st.tools.join(", ")}</p>{/if}
         </div>
         <div class="row">
@@ -130,7 +132,6 @@ axon.tool("days_until", {
   .what { min-width: 0; }
   .names { overflow-wrap: anywhere; }
   .bad { color: var(--spike); }
-  pre { white-space: pre-wrap; margin: 0.2rem 0 0; font: inherit; }
   .code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 0.85rem; width: 100%; tab-size: 2; }
   .row { flex-wrap: wrap; }
 </style>
