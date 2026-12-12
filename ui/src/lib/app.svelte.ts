@@ -70,10 +70,10 @@ export async function setup(params: Record<string, unknown>) {
   take(await rpc<HostState>("setup", params));
 }
 
-/** Runs something the user asked for and shows the reason if it fails. */
+/** Runs something and shows the reason if it fails. A shown reason stays until the user
+ *  closes it or another failure replaces it: a refresh that works must not hide it. */
 export async function attempt<T>(work: () => Promise<T>): Promise<T | undefined> {
   try {
-    app.error = null;
     return await work();
   } catch (e) {
     app.error = explain(e);

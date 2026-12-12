@@ -1,10 +1,12 @@
 <script lang="ts">
+  import { serviceName } from "../lib/names";
   import { onMount, tick } from "svelte";
   import { attempt } from "../lib/app.svelte";
   import { call, onEvent } from "../lib/host";
   import { maybe, t, time } from "../lib/i18n.svelte";
   import { explain, type Problem } from "../lib/problem";
   import { failing, troubleText } from "../lib/trouble";
+  import Markdown from "./Markdown.svelte";
   import ProblemNote from "./ProblemNote.svelte";
 
   interface Line { role: "user" | "assistant"; text: string; steps?: string[]; failed?: Problem; stopped?: boolean }
@@ -103,8 +105,15 @@
   async function why(error: string): Promise<Problem> {
     const problem = explain({ kind: "plugin", message: error });
     const broken = (await failing()).filter((f) => error.includes(f.provider));
-    if (broken.length) problem.text = `${t("health-title", { service: broken[0].provider })} ${troubleText(broken[0].trouble)}`;
+    if (broken.length) problem.text = `${t("health-title", { service: serviceName(broken[0].provider) })} ${troubleText(broken[0].trouble)}`;
     return problem;
+  }
+
+  let copied = $state<unknown>(null);
+  async function copy(line: { text: string }) {
+    await navigator.clipboard.writeText(line.text).catch(() => {});
+    copied = line;
+    setTimeout(() => { if (copied === line) copied = null; }, 1500);
   }
 
   function fresh() {
@@ -130,7 +139,12 @@
       {#each lines as line}
         <div class={line.role}>
           {#if line.steps?.length}<p class="steps small muted">{[...new Set(line.steps.map(step))].join(" · ")}</p>{/if}
-          {#if line.text}<p>{line.text}</p>{:else if line.role === "assistant" && !line.failed && !line.stopped}<p class="pulse" aria-label={t("chat-thinking")}><i></i></p>{/if}
+          {#if line.text && line.role === "assistant"}
+            <Markdown text={line.text} />
+            {#if !(busy && line === lines.at(-1))}
+              <button type="button" class="btn quiet copy" onclick={() => copy(line)}>{copied === line ? t("copied") : t("copy")}</button>
+            {/if}
+          {:else if line.text}<p>{line.text}</p>{:else if line.role === "assistant" && !line.failed && !line.stopped}<p class="pulse" aria-label={t("chat-thinking")}><i></i></p>{/if}
           {#if line.stopped}<p class="small muted">{t("chat-stopped")}</p>{/if}
           {#if line.failed}<div class="failed" role="alert"><ProblemNote problem={line.failed} /></div>{/if}
         </div>
@@ -170,6 +184,8 @@
   .user { justify-self: end; max-width: 85%; background: var(--stain-soft); border-radius: 14px 14px 4px 14px; padding: 0.5rem 0.85rem; }
   .assistant { max-width: 100%; display: grid; gap: 0.2rem; }
   .failed { background: var(--spike-soft); border-left: 3px solid var(--spike); border-radius: 6px; padding: 0.5rem 0.8rem; }
+  .copy { justify-self: start; font-size: var(--text-s); padding-block: 0.1rem; margin-inline: -0.5rem; opacity: 0.7; }
+  .copy:hover, .copy:focus-visible { opacity: 1; }
   .pulse i { display: inline-block; width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--stain); animation: pulse 1.1s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: 0.25; transform: scale(0.7); } }
   form {

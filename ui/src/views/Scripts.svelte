@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Confirm from "./Confirm.svelte";
   // Scripts the user writes (plugin script-host): JavaScript that gives the assistant
   // tools and acts on events. Shown in advanced mode only.
   import { onMount } from "svelte";
@@ -54,6 +55,8 @@ axon.tool("days_until", {
     await load();
   }
 
+  /** The one the user asked to remove, until they confirm. */
+  let removing = $state<string | null>(null);
   async function remove(id: string) {
     const { [id]: _, ...rest } = scripts;
     await attempt(() => apply([{ id: "scripts", path: ["scripts"], value: rest }]));
@@ -108,9 +111,12 @@ axon.tool("days_until", {
         </div>
         <div class="row">
           <button class="btn quiet" onclick={() => open(id)}>{t("settings-change")}</button>
-          <button class="btn quiet danger" onclick={() => remove(id)}>{t("remove")}</button>
+          <button class="btn quiet danger" onclick={() => (removing = id)}>{t("remove")}</button>
         </div>
       </div>
+      {#if removing === id}
+        <Confirm text={t("scripts-remove-ask")} yes={t("remove")} onyes={() => { removing = null; void remove(id); }} onno={() => (removing = null)} />
+      {/if}
     {/each}
     <div class="row">
       <button class="btn" onclick={() => open(null)}>{t("scripts-add")}</button>

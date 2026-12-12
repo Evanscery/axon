@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Confirm from "./Confirm.svelte";
   import { onMount } from "svelte";
   import { app, apply, attempt, plugin } from "../lib/app.svelte";
   import { call, onEvent, openLink } from "../lib/host";
@@ -75,6 +76,8 @@
     await load();
   }
 
+  /** The one the user asked to remove, until they confirm. */
+  let removing = $state<string | null>(null);
   async function remove(id: string) {
     await attempt(() => apply(
       [{ id: "mcp", path: ["servers"], value: servers.filter((s) => s.id !== id) }],
@@ -121,8 +124,11 @@
           <p class="small muted names">{st.tools.join(", ")}</p>
         {/if}
       </div>
-      <button class="btn quiet danger" onclick={() => remove(s.id)}>{t("remove")}</button>
+      <button class="btn quiet danger" onclick={() => (removing = s.id)}>{t("remove")}</button>
     </div>
+    {#if removing === s.id}
+      <Confirm text={t("tools-remove-ask")} yes={t("remove")} onyes={() => { removing = null; void remove(s.id); }} onno={() => (removing = null)} />
+    {/if}
   {/each}
 
   {#if adding}

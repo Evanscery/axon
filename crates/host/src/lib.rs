@@ -156,6 +156,9 @@ async fn relearn(kernel: Arc<Kernel>, settings: Arc<Settings>) {
                     axon_contracts::agent::TOPIC_FINISHED => { active.remove(run); }
                     // Whatever was running did not survive a restart.
                     "kernel.started" => active.clear(),
+                    "kernel.reloaded" if event.payload["restarted"].as_array().is_some_and(|r| r.iter().any(|id| id == "agent")) => {
+                        active.clear()
+                    }
                     _ => {}
                 }
             }
@@ -415,8 +418,9 @@ impl Host {
         }
     }
 
-    async fn restart(&self, layers: &Layers) -> Result<Value> {
-        self.kernel.restart(&self.settings.stack(layers)?).await?;
+    /// Puts the layers to use; `touched` are the entries whose secrets changed.
+    async fn restart(&self, layers: &Layers, touched: BTreeSet<String>) -> Result<Value> {
+        self.kernel.reload(&self.settings.stack(layers)?, &touched).await?;
         Ok(serde_json::to_value(self.state())?)
     }
 
@@ -452,7 +456,7 @@ impl Host {
             }
         }
         *layers = candidate;
-        self.restart(&layers).await
+        self.restart(&layers, p.secrets.iter().map(|s| s.id.clone()).collect()).await
     }
 
     async fn setup(&self, p: Setup) -> Result<Value> {
@@ -495,6 +499,6 @@ impl Host {
         }
         write_layer(&self.settings.dir, &layer)?;
         layers.preset = layer;
-        self.restart(&layers).await
+        self.restart(&layers, BTreeSet::from(["models".to_string(), "judge".to_string()])).await
     }
 }

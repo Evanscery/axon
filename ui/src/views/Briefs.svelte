@@ -6,6 +6,7 @@
   import Attention from "./Attention.svelte";
   import DraftCard, { type Draft } from "./DraftCard.svelte";
   import Activity from "./Activity.svelte";
+  import Markdown from "./Markdown.svelte";
   import { mute, unmute } from "../lib/senders";
 
   interface Ref { kind: string; source: string; id: string; label: string }
@@ -41,6 +42,16 @@
   /** Drafts waiting for the user, and calls waiting for a go-ahead. */
   let drafts = $state<Draft[]>([]);
   let calls = $state<Call[]>([]);
+  /** Which of those lists came back: what is no longer in one was dealt with. */
+  let known = $state({ draft: false, call: false });
+  /** An offer's state, from what is still waiting, so it holds across visits. */
+  const settled = (brief: Brief, i: number, offer: Offer): string | undefined => {
+    const done = acted[brief.id + i];
+    if (done) return done;
+    const id = target(offer);
+    if (offer.capability === "mail.send") return known.draft && !drafts.some((d) => d.id === id) ? "handled" : undefined;
+    return known.call && !calls.some((c) => c.id === id) ? "handled" : undefined;
+  };
 
   const accounts = $derived((plugin("mail")?.config?.accounts ?? []).length);
   /** Drafts not under any brief: shown on their own at the top. */
@@ -57,8 +68,14 @@
 
   /** What is waiting for the user. Quiet when mail or calls are not set up. */
   async function waiting() {
-    if (plugin("mail")) drafts = await call<Draft[]>("mail.drafts").catch(() => drafts);
-    if (plugin("sip") || plugin("phone")) calls = await call<Call[]>("call.list", { state: "waiting" }).catch(() => calls);
+    if (plugin("mail")) {
+      const got = await call<Draft[]>("mail.drafts").catch(() => null);
+      if (got) [drafts, known.draft] = [got, true];
+    }
+    if (plugin("sip") || plugin("phone")) {
+      const got = await call<Call[]>("call.list", { state: "waiting" }).catch(() => null);
+      if (got) [calls, known.call] = [got, true];
+    }
   }
 
   onMount(() => {
@@ -173,7 +190,7 @@
             {time(brief.ts)}{#if brief.urgency === "urgent"}<span class="flag">{t("briefs-urgent")}</span>{:else if brief.urgency === "digest"}<span>{t("briefs-digest")}</span>{/if}
           </p>
           <h2>{brief.title}</h2>
-          <p class="body">{brief.body}</p>
+          <div class="body"><Markdown text={brief.body} /></div>
 
           {#if brief.refs.length}
             <div class="refs">
@@ -224,7 +241,7 @@
 
           <div class="row foot">
             {#each brief.actions as offer, i}
-              {@const state = acted[brief.id + i]}
+              {@const state = settled(brief, i, offer)}
               {#if target(offer)}
                 {#if state}
                   <span class="small muted done">{t(`briefs-${state}`)}</span>

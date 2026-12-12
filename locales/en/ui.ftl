@@ -1,5 +1,12 @@
 retry = Try again
 dismiss = Dismiss
+copy = Copy
+copied = Copied
+briefs-handled = Done
+phone-remove-ask = Remove the phone line? Its account and password are deleted from this device.
+tools-remove-ask = Remove this tool service? Its tools stop working.
+scripts-remove-ask = Delete this script? This cannot be undone.
+externals-remove-ask = Remove this coding agent? Tasks in progress stop.
 undo = Undo
 memory-forgotten = Forgotten
 tasks-removed = Removed “{ $title }”
@@ -80,6 +87,13 @@ problem-model = The model service did not answer. You can test the connection an
 problem-off = A feature this needs is not on: the privacy mode may have stopped it, or it is not set up yet.
 problem-go-settings = Open settings
 health-title = Axon cannot use { $service }.
+service-deepseek = DeepSeek
+service-anthropic = Anthropic (Claude)
+service-gemini = Google Gemini
+service-openai = OpenAI
+service-openrouter = OpenRouter
+service-device = On-device model
+service-custom = Custom service
 health-fix = Open settings
 attention-undone = { $n ->
     [one] A task did not get done.

@@ -7,6 +7,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::collections::BTreeSet;
 
 const REGISTRY: &str = r#"
 [[plugin]]
@@ -490,4 +491,53 @@ soft = "many"
     let echo = k.resolved().into_iter().find(|r| r.id == "echo").unwrap();
     assert_eq!(echo.origin["prefix"], LAYER_DEFAULT);
     assert!(k.dropped_evolved().join("\n").contains("echo: learned settings set aside"));
+}
+
+#[tokio::test]
+async fn a_settings_change_restarts_only_the_plugins_it_touches() {
+    let k = kernel();
+    k.start(&[layer(LAYER_DEFAULT, BASE)]).await.unwrap();
+    let ask = || k.invoke("cloudy.ask", json!({ "stream": "abc" }), "test");
+    let say = || k.invoke("echo.say", json!({ "text": "hi" }), "test");
+    assert_eq!(ask().await.unwrap(), json!("cba"));
+    // Echo's stream is taken until echo starts again and opens a new one.
+    assert_eq!(ask().await.unwrap(), json!("taken"));
+
+    let mut reloaded = k.subscribe("kernel.reloaded");
+    let cloudy = r#"
+[[entry]]
+id = "cloudy"
+[entry.config]
+local = true
+"#;
+    let language = r#"
+[[entry]]
+id = "kernel"
+name = "kernel"
+[entry.config]
+locale = "ja"
+"#;
+    k.restart(&[layer(LAYER_DEFAULT, BASE), layer(LAYER_USER, cloudy)]).await.unwrap();
+    assert_eq!(reloaded.recv().await.unwrap().payload["restarted"], json!(["cloudy"]));
+    assert_eq!(ask().await.unwrap(), json!("taken"), "echo kept running");
+
+    k.restart(&[layer(LAYER_DEFAULT, BASE), layer(LAYER_USER, &format!("{cloudy}{language}"))]).await.unwrap();
+    assert_eq!(reloaded.recv().await.unwrap().payload["restarted"], json!([]), "a new language restarts nothing");
+    assert_eq!(k.i18n().locale(), "ja");
+
+    let echo = "[[entry]]\nid = \"echo\"\n[entry.config]\nprefix = \"< \"\n";
+    let reports = k
+        .restart(&[layer(LAYER_DEFAULT, BASE), layer(LAYER_USER, &format!("{cloudy}{language}{echo}"))])
+        .await
+        .unwrap();
+    assert_eq!(reloaded.recv().await.unwrap().payload["restarted"], json!(["echo"]));
+    assert_eq!(status(&reports, "cloudy").status, LoadStatus::Started);
+    assert!(status(&reports, "echo").missing.is_empty());
+    assert_eq!(say().await.unwrap(), json!({ "text": "< hi" }));
+    assert_eq!(ask().await.unwrap(), json!("cba"), "echo started again");
+
+    // Its secrets changed: restarted though its config did not.
+    let touched = BTreeSet::from(["cloudy".to_string()]);
+    k.reload(&[layer(LAYER_DEFAULT, BASE), layer(LAYER_USER, &format!("{cloudy}{language}{echo}"))], &touched).await.unwrap();
+    assert_eq!(reloaded.recv().await.unwrap().payload["restarted"], json!(["cloudy"]));
 }

@@ -18,6 +18,9 @@ use std::sync::{Arc, RwLock};
 /// Id and name of the entry that configures the kernel itself.
 pub const KERNEL_ENTRY: &str = "kernel";
 
+/// How [`Kernel::dropped_evolved`] says a plugin runs without what it learned.
+const SET_ASIDE: &str = " learned settings set aside";
+
 pub type Factory = Arc<dyn Fn() -> Arc<dyn Plugin> + Send + Sync>;
 
 /// The kernel's own settings, read from the `kernel` entry like any plugin's.
@@ -176,114 +179,14 @@ impl Kernel {
 
         let mut reports = Vec::new();
         for i in 0..resolved.len() {
-            let entry = resolved[i].clone();
-            let mut report = LoadReport {
-                id: entry.id.clone(),
-                name: entry.name.clone(),
-                status: LoadStatus::Disabled,
-                missing: Vec::new(),
-                egress: None,
-            };
-            if entry.disabled {
-                reports.push(report);
-                continue;
-            }
-            let Some(factory) = self.factories.get(&entry.name) else {
-                report.status = LoadStatus::Failed {
-                    error: format!("no plugin named {} in this build", entry.name),
-                };
-                reports.push(report);
-                continue;
-            };
-            let plugin = factory();
-            let manifest = plugin.manifest();
-
-            let problems = self.registry.check_manifest(&manifest);
-            if !problems.is_empty() {
-                report.status = LoadStatus::Refused {
-                    why: "contract".into(),
-                    detail: problems.join("; "),
-                };
-                reports.push(report);
-                continue;
-            }
-
-            let egress = plugin.egress(&entry.config).min(manifest.egress);
-            report.egress = Some(egress);
-            if !config.privacy.allows(egress) {
-                report.status = LoadStatus::Refused {
-                    why: "privacy".into(),
-                    detail: format!(
-                        "{} sends data to {egress:?}; the privacy mode is {:?}",
-                        entry.name, config.privacy
-                    ),
-                };
-                reports.push(report);
-                continue;
-            }
-
-            let manifest = Arc::new(manifest);
-            let ctx = |cfg: &Value| Ctx {
-                id: entry.id.clone(),
-                config: cfg.clone(),
-                privacy: config.privacy,
-                store: self.store.clone(),
-                i18n: self.i18n.clone(),
-                secrets: self.secrets.clone(),
-                manifest: manifest.clone(),
-                bus: self.bus.clone(),
-                caps: self.caps.clone(),
-                streams: self.streams.clone(),
-            };
-            match plugin.start(ctx(&entry.config)).await {
-                Ok(()) => {
-                    report.status = LoadStatus::Started;
-                    running.push((entry.id.clone(), plugin));
-                }
-                Err(e) => {
-                    self.caps.unregister_owner(&entry.id);
-                    report.status = LoadStatus::Failed {
-                        error: e.to_string(),
-                    };
-                    // What the assistant taught itself must never stop a plugin from
-                    // running: start it once more as if nothing had been learned.
-                    let unlearned = entry
-                        .origin
-                        .values()
-                        .any(|layer| layer == LAYER_EVOLVED)
-                        .then(|| layers.iter().filter(|l| l.name != LAYER_EVOLVED).cloned().collect::<Vec<_>>())
-                        .and_then(|plain| compose(&plain).ok())
-                        .and_then(|plain| plain.into_iter().find(|r| r.id == entry.id));
-                    if let Some(plain) = unlearned {
-                        let plugin = factory();
-                        match plugin.start(ctx(&plain.config)).await {
-                            Ok(()) => {
-                                dropped.push(format!("{}: learned settings set aside: {e}", entry.id));
-                                report.status = LoadStatus::Started;
-                                running.push((entry.id.clone(), plugin));
-                                resolved[i] = plain;
-                            }
-                            Err(_) => self.caps.unregister_owner(&entry.id),
-                        }
-                    }
-                }
+            let (report, plain) = self.start_entry(&resolved[i], &config, &layers, &mut running, &mut dropped).await;
+            if let Some(plain) = plain {
+                resolved[i] = plain;
             }
             reports.push(report);
         }
 
-        for report in reports.iter_mut() {
-            if report.status != LoadStatus::Started {
-                continue;
-            }
-            if let Some(factory) = self.factories.get(&report.name) {
-                report.missing = factory()
-                    .manifest()
-                    .requires
-                    .into_iter()
-                    .filter(|c| !self.caps.has(c))
-                    .collect();
-            }
-        }
+        self.find_missing(&mut reports);
 
         {
             let mut state = self.state.write().unwrap();
@@ -313,10 +216,216 @@ impl Kernel {
             .publish(Event::new("kernel.stopped", KERNEL_ENTRY, Value::Null));
     }
 
-    /// Stop, then start with new layers. Used after any settings change.
+    /// Puts new layers to use. Only the plugins whose entry changed (config, name,
+    /// enabled), and those in `touched` (their secrets changed), are stopped and started
+    /// again; the rest keep running, with their calls, connections and sessions. A new
+    /// language needs no restart. A new privacy mode changes what may run at all: then
+    /// everything starts again.
+    pub async fn reload(&self, layers: &[Layer], touched: &BTreeSet<String>) -> Result<Vec<LoadReport>> {
+        let mut running = self.running.lock().await;
+        if running.is_empty() {
+            drop(running);
+            return self.start(layers).await;
+        }
+        let (bounded, mut dropped) = self.bound_evolved(layers)?;
+        let mut resolved = compose(&bounded)?;
+        let config = match resolved.iter().position(|r| r.id == KERNEL_ENTRY) {
+            Some(i) => serde_json::from_value::<KernelConfig>(resolved.remove(i).config)
+                .map_err(|e| Error::Config(format!("kernel: {e}")))?,
+            None => KernelConfig::default(),
+        };
+        let (old, old_reports, old_privacy) = {
+            let state = self.state.read().unwrap();
+            (state.resolved.clone(), state.reports.clone(), state.config.privacy)
+        };
+        if config.privacy != old_privacy {
+            drop(running);
+            self.stop().await;
+            return self.start(layers).await;
+        }
+        if let Some(locale) = &config.locale {
+            self.i18n.set_locale(locale);
+        }
+
+        let same = |r: &Resolved| {
+            !touched.contains(&r.id)
+                && old.iter().any(|o| o.id == r.id && o.name == r.name && o.disabled == r.disabled && o.config == r.config)
+        };
+        let changed: BTreeSet<String> = old
+            .iter()
+            .filter(|o| !resolved.iter().any(|r| r.id == o.id))
+            .map(|o| o.id.clone())
+            .chain(resolved.iter().filter(|r| !same(r)).map(|r| r.id.clone()))
+            .collect();
+
+        // Stop the changed ones, last started first.
+        let mut i = running.len();
+        while i > 0 {
+            i -= 1;
+            if changed.contains(&running[i].0) {
+                let (id, plugin) = running.remove(i);
+                if let Err(e) = plugin.stop().await {
+                    tracing::warn!(plugin = %id, error = %e, "plugin did not stop cleanly");
+                }
+                self.caps.unregister_owner(&id);
+            }
+        }
+        // A plugin that keeps running keeps the note that its learned settings were set aside.
+        let set_aside = |d: &String| d.contains(SET_ASIDE) && d.split(':').next().is_some_and(|id| !changed.contains(id));
+        dropped.extend(self.state.read().unwrap().dropped.iter().filter(|d| set_aside(d)).cloned());
+
+        let mut reports = Vec::new();
+        for i in 0..resolved.len() {
+            if !changed.contains(&resolved[i].id) {
+                if let Some(r) = old_reports.iter().find(|r| r.id == resolved[i].id) {
+                    reports.push(r.clone());
+                    continue;
+                }
+            }
+            let (report, plain) = self.start_entry(&resolved[i], &config, &bounded, &mut running, &mut dropped).await;
+            if let Some(plain) = plain {
+                resolved[i] = plain;
+            }
+            reports.push(report);
+        }
+        self.find_missing(&mut reports);
+        {
+            let mut state = self.state.write().unwrap();
+            state.config = config;
+            state.resolved = resolved;
+            state.reports = reports.clone();
+            state.dropped = dropped;
+        }
+        self.bus.publish(Event::new(
+            "kernel.reloaded",
+            KERNEL_ENTRY,
+            json!({ "restarted": changed, "plugins": reports }),
+        ));
+        Ok(reports)
+    }
+
+    /// Puts new layers to use; see [`Kernel::reload`].
     pub async fn restart(&self, layers: &[Layer]) -> Result<Vec<LoadReport>> {
-        self.stop().await;
-        self.start(layers).await
+        self.reload(layers, &BTreeSet::new()).await
+    }
+
+    /// Lists for each started plugin what it requires and nothing provides.
+    fn find_missing(&self, reports: &mut [LoadReport]) {
+        for report in reports.iter_mut() {
+            report.missing.clear();
+            if report.status != LoadStatus::Started {
+                continue;
+            }
+            if let Some(factory) = self.factories.get(&report.name) {
+                report.missing = factory()
+                    .manifest()
+                    .requires
+                    .into_iter()
+                    .filter(|c| !self.caps.has(c))
+                    .collect();
+            }
+        }
+    }
+
+    /// Starts one entry. Returns its report, and the entry as it ran when its learned
+    /// settings had to be set aside.
+    async fn start_entry(
+        &self,
+        entry: &Resolved,
+        config: &KernelConfig,
+        layers: &[Layer],
+        running: &mut Vec<(String, Arc<dyn Plugin>)>,
+        dropped: &mut Vec<String>,
+    ) -> (LoadReport, Option<Resolved>) {
+        let mut plain_entry = None;
+        let mut report = LoadReport {
+            id: entry.id.clone(),
+            name: entry.name.clone(),
+            status: LoadStatus::Disabled,
+            missing: Vec::new(),
+            egress: None,
+        };
+        if entry.disabled {
+            return (report, None);
+        }
+        let Some(factory) = self.factories.get(&entry.name) else {
+            report.status = LoadStatus::Failed {
+                error: format!("no plugin named {} in this build", entry.name),
+            };
+            return (report, None);
+        };
+        let plugin = factory();
+        let manifest = plugin.manifest();
+
+        let problems = self.registry.check_manifest(&manifest);
+        if !problems.is_empty() {
+            report.status = LoadStatus::Refused {
+                why: "contract".into(),
+                detail: problems.join("; "),
+            };
+            return (report, None);
+        }
+
+        let egress = plugin.egress(&entry.config).min(manifest.egress);
+        report.egress = Some(egress);
+        if !config.privacy.allows(egress) {
+            report.status = LoadStatus::Refused {
+                why: "privacy".into(),
+                detail: format!(
+                    "{} sends data to {egress:?}; the privacy mode is {:?}",
+                    entry.name, config.privacy
+                ),
+            };
+            return (report, None);
+        }
+
+        let manifest = Arc::new(manifest);
+        let ctx = |cfg: &Value| Ctx {
+            id: entry.id.clone(),
+            config: cfg.clone(),
+            privacy: config.privacy,
+            store: self.store.clone(),
+            i18n: self.i18n.clone(),
+            secrets: self.secrets.clone(),
+            manifest: manifest.clone(),
+            bus: self.bus.clone(),
+            caps: self.caps.clone(),
+            streams: self.streams.clone(),
+        };
+        match plugin.start(ctx(&entry.config)).await {
+            Ok(()) => {
+                report.status = LoadStatus::Started;
+                running.push((entry.id.clone(), plugin));
+            }
+            Err(e) => {
+                self.caps.unregister_owner(&entry.id);
+                report.status = LoadStatus::Failed {
+                    error: e.to_string(),
+                };
+                // What the assistant taught itself must never stop a plugin from
+                // running: start it once more as if nothing had been learned.
+                let unlearned = entry
+                    .origin
+                    .values()
+                    .any(|layer| layer == LAYER_EVOLVED)
+                    .then(|| layers.iter().filter(|l| l.name != LAYER_EVOLVED).cloned().collect::<Vec<_>>())
+                    .and_then(|plain| compose(&plain).ok())
+                    .and_then(|plain| plain.into_iter().find(|r| r.id == entry.id));
+                if let Some(plain) = unlearned {
+                    let plugin = factory();
+                    match plugin.start(ctx(&plain.config)).await {
+                        Ok(()) => {
+                            dropped.push(format!("{}:{SET_ASIDE}: {e}", entry.id));
+                            report.status = LoadStatus::Started;
+                            running.push((entry.id.clone(), plugin));
+                            plain_entry = Some(plain);
+                        }
+                        Err(_) => self.caps.unregister_owner(&entry.id),
+                    }
+                }
+            }
+        }
+        (report, plain_entry)
     }
 
     /// The evolved layer holds what the assistant taught itself, so it is held to bounds:

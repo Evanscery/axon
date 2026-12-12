@@ -3,6 +3,7 @@
 </script>
 
 <script lang="ts">
+  import { accountName } from "../lib/names";
   // A mail Axon wrote, shown in full before anything is sent: the user reads it, may change
   // it, and sends or drops it. Nothing leaves without this.
   import { attempt } from "../lib/app.svelte";
@@ -67,7 +68,7 @@
       <dt>{t("draft-to")}</dt><dd>{draft.to.join(", ")}</dd>
       {#if draft.cc.length}<dt>{t("draft-cc")}</dt><dd>{draft.cc.join(", ")}</dd>{/if}
       <dt>{t("draft-subject")}</dt><dd>{draft.subject || t("draft-no-subject")}</dd>
-      <dt>{t("draft-from")}</dt><dd>{draft.account} · {time(draft.ts)}</dd>
+      <dt>{t("draft-from")}</dt><dd>{accountName(draft.account)} · {time(draft.ts)}</dd>
     </dl>
     <p class="body">{draft.body}</p>
     <div class="row">

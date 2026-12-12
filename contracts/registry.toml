@@ -153,6 +153,12 @@ owner = "kernel"
 status = "implemented"
 
 [[topic]]
+id = "kernel.reloaded"
+owner = "kernel"
+status = "implemented"
+note = "{ restarted: [entry id], plugins: [LoadReport] }: settings changed; only the plugins listed were stopped and started again"
+
+[[topic]]
 id = "models.delta"
 owner = "models"
 status = "implemented"
