@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { serviceName } from "../lib/names";
   import { onMount } from "svelte";
   import { app, apply, attempt, plugin, setAdvanced } from "../lib/app.svelte";
   import { call, onDevice, shell } from "../lib/host";
@@ -203,7 +204,7 @@
         <div><button class="btn quiet" onclick={() => (changing = false)}>{t("cancel")}</button></div>
       {:else}
         <div class="spread">
-          <p>{service?.provider === "device" ? t("setup-device") : service?.provider}{" "}<span class="muted">{service?.model}</span></p>
+          <p>{serviceName(service?.provider)}{" "}<span class="muted">{service?.model}</span></p>
           <button class="btn" onclick={() => (changing = true)}>{t("settings-change")}</button>
         </div>
         <ModelCheck provider={service?.provider} />

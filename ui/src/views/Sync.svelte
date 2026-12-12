@@ -99,6 +99,14 @@
     await load();
   }
 
+  let copied = $state(false);
+  async function copyRecovery() {
+    if (!recovery) return;
+    await navigator.clipboard.writeText(recovery).catch(() => {});
+    copied = true;
+    setTimeout(() => (copied = false), 1500);
+  }
+
   function ago(ms: number) {
     const minutes = Math.max(0, Math.round((Date.now() - ms) / 60000));
     return t("sync-ago", { minutes });
@@ -113,7 +121,10 @@
       <p>{t("sync-recovery")}</p>
       <p class="code">{recovery}</p>
       <p class="small muted">{t("sync-recovery-note")}</p>
-      <div class="row"><button class="btn primary" onclick={() => (recovery = null)}>{t("sync-recovery-kept")}</button></div>
+      <div class="row">
+        <button class="btn" onclick={copyRecovery}>{copied ? t("copied") : t("copy")}</button>
+        <button class="btn primary" onclick={() => (recovery = null)}>{t("sync-recovery-kept")}</button>
+      </div>
     </div>
   {:else if editing || !status?.configured}
     {#if !editing}

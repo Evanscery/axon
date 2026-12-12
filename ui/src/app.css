@@ -90,6 +90,7 @@ button { cursor: pointer; }
 .field > span { font-size: var(--text-s); font-weight: 600; }
 .field > small { color: var(--muted); font-size: var(--text-s); }
 input[type="text"], input[type="password"], input[type="email"], input[type="number"], input[type="datetime-local"],
+input[type="url"], input[type="search"], input[type="tel"],
 select, textarea {
   width: 100%;
   border: 1px solid var(--border);

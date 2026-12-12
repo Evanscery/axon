@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Confirm from "./Confirm.svelte";
   // The phone line and the voice that speaks on it: what most people set, on one sheet.
   // Everything else of both plugins is under Advanced settings.
   import { onMount } from "svelte";
@@ -62,6 +63,7 @@
     await look();
   }
 
+  let removing = $state(false);
   async function remove() {
     await attempt(() => apply(
       [{ id: "sip", path: ["server"], value: "" }, { id: "sip", path: ["user"], value: "" }],
@@ -175,8 +177,11 @@
       <div class="row">
         <button class="btn primary">{t("save")}</button>
         <button type="button" class="btn quiet" onclick={() => (editing = false)}>{t("cancel")}</button>
-        {#if on}<button type="button" class="btn quiet danger end" onclick={remove}>{t("phone-remove")}</button>{/if}
+        {#if on}<button type="button" class="btn quiet danger end" onclick={() => (removing = true)}>{t("phone-remove")}</button>{/if}
       </div>
+      {#if removing}
+        <Confirm text={t("phone-remove-ask")} yes={t("phone-remove")} onyes={() => { removing = false; void remove(); }} onno={() => (removing = false)} />
+      {/if}
     </form>
   {/if}
 </div>

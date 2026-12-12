@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Confirm from "./Confirm.svelte";
   // Outside agents (plugin external-agent): coding agents on this computer the assistant
   // hands tasks to. Advanced mode, desktops only.
   import { onMount } from "svelte";
@@ -73,6 +74,8 @@
     await load();
   }
 
+  /** The one the user asked to remove, until they confirm. */
+  let removing = $state<string | null>(null);
   async function remove(id: string) {
     const { [id]: _, ...rest } = agents;
     await attempt(() => apply([{ id: "external", path: ["agents"], value: rest }]));
@@ -157,9 +160,12 @@
         </div>
         <div class="row">
           <button class="btn quiet" onclick={() => open(id)}>{t("settings-change")}</button>
-          <button class="btn quiet danger" onclick={() => remove(id)}>{t("remove")}</button>
+          <button class="btn quiet danger" onclick={() => (removing = id)}>{t("remove")}</button>
         </div>
       </div>
+      {#if removing === id}
+        <Confirm text={t("externals-remove-ask")} yes={t("remove")} onyes={() => { removing = null; void remove(id); }} onno={() => (removing = null)} />
+      {/if}
     {/each}
     <div class="row">
       <button class="btn" onclick={() => open(null)}>{t("externals-add")}</button>

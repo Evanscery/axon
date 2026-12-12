@@ -19,7 +19,7 @@
   let presets = $state<Preset[]>([]);
   let provider = $state("deepseek");
   let key = $state("");
-  let address = $state("http://127.0.0.1:11434/v1");
+  let address = $state("");
   let model = $state("");
   let busy = $state(false);
   /** The service did not answer the test: why, until the user changes something or goes on. */
@@ -44,6 +44,7 @@
 
   function finish() {
     app.welcoming = false;
+    app.error = null;
     done();
   }
 
@@ -56,10 +57,14 @@
         ? { provider, base_url: address.trim(), main: model.trim(), api_key: key }
         : { provider, api_key: key };
     failed = null;
+    app.error = null;
     if (!embedded) app.welcoming = true;
     await attempt(async () => {
       await setup(params);
       key = "";
+      // The model on this device may still be downloading: nothing to test yet, and its
+      // progress shows in the settings.
+      if (device) return finish();
       // One word from the model: a wrong key or address shows here, not in the first chat.
       const answer = await check().catch((e) => ({ ok: false, provider, model: "", detail: e?.message ?? String(e) }) as Checked);
       if (answer.ok) finish();
@@ -108,7 +113,7 @@
     {#if own}
       <label class="field">
         <span>{t("setup-address")}</span>
-        <input type="text" bind:value={address} autocomplete="off" spellcheck="false" />
+        <input type="url" bind:value={address} autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:11434/v1" />
         <small>{t("setup-address-note")}</small>
       </label>
       <label class="field">

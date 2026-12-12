@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { serviceName } from "../lib/names";
   // What the model calls used and cost: today and this month, model by model, against the
   // day's budget of the attention level in force (models.spend, wake.level).
   import { onMount } from "svelte";
@@ -75,7 +76,7 @@
           {#each month.by as line (line.provider + "/" + line.model)}
             {@const d = today.by.find((x) => x.provider === line.provider && x.model === line.model)}
             <tr>
-              <td><span class="model">{line.model}</span> <span class="small muted">{line.provider}</span></td>
+              <td><span class="model">{line.model}</span> <span class="small muted">{serviceName(line.provider)}</span></td>
               <td>{d ? count(tokens(d.usage)) : "0"}</td>
               <td>{count(tokens(line.usage))}{#if line.priced} · {usd(line.usd)}{/if}</td>
             </tr>
